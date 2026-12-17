@@ -194,8 +194,9 @@ function showBowlUI() {
 
 // ================= batting =================
 function aimFrom(p) {
-  const dx = p.x - p.sx, dy = p.y - p.sy, len = Math.hypot(dx, dy), unit = Math.min(innerWidth, innerHeight) * 0.24;
-  return { theta: clamp(Math.atan2(-dx, dy), -150 * DEG, 150 * DEG), len, defend: len < 16, loft: clamp((len - 30) / unit, 0, 1) };
+  // short flick (<~45px) = along the ground, anything longer = LOFT (longer = higher)
+  const dx = p.x - p.sx, dy = p.y - p.sy, len = Math.hypot(dx, dy), unit = Math.min(innerWidth, innerHeight) * 0.18;
+  return { theta: clamp(Math.atan2(-dx, dy), -150 * DEG, 150 * DEG), len, defend: len < 14, loft: len < 45 ? 0 : clamp(0.45 + (len - 45) / unit * 0.55, 0.45, 1) };
 }
 function humanSwing(aim, tAt) {
   swung = true; swingT = now; swingAim = { theta: aim.theta, loft: aim.loft, block: aim.defend };
@@ -379,7 +380,7 @@ function update(dt) {
     case 'await_bowl': {
       walkHome(dt, 10);
       const side = bowlTeam().side;
-      if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'HOLD & DRAG TO AIM · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
+      if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'SHORT FLICK = GROUND · LONGER DRAG = LOFT · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
       if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
       else if (side === 'remote' && remoteBowl) { const m = remoteBowl; remoteBowl = null; applyRemoteBowl(m); }
