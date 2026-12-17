@@ -217,7 +217,7 @@ function startHit(h, big) {
   HIT = h; HIT.big = big || h.kind === 'six';
   if (h.tier === 'perfect') cur().perfects++;
   sfx(h.kind === 'six' || h.tier === 'perfect' ? 'big' : 'bat');
-  if (h.tier === 'perfect') { comic('PERFECT!', '#ffe14a', 30, false, '58%'); timeScale = h.kind === 'six' ? 0.35 : 1; }
+  if (h.tier === 'perfect') { comic(pop(['PERFECT!'], ['EKDOM PERFECT!', 'KHAAAS!']), '#ffe14a', 30, false, '58%'); timeScale = h.kind === 'six' ? 0.35 : 1; }
   trail = []; trailA = 1; hitFlags = {};
   for (const f of fielders) { f.sx = f.x; f.sy = f.y; }
   setState('hit');
@@ -365,7 +365,26 @@ const LINES = {
   run: ['Pushed into the gap for {r}.', 'Quick running, {r} taken.', 'Worked away for {r}.'],
   block: ['Solid defence.', 'Blocked. Boring but alive.']
 };
-const line = (k, r) => pick(LINES[k]).replace('{r}', r + (r === 1 ? ' run' : ' runs'));
+// deshi commentary box 🇧🇩 (Banglish), mixed in ~60% of the time
+const DESHI = {
+  six: ['Mama eta to chhade giye porlo! 🚀', 'Ball ta Buriganga-y pore gese, nouka pathao!', 'Ki marlo re bhai, ball ar khuje pabe na!', 'Eita chhakka na, eita bhalobasha ❤️', 'Bowler er mukh ta dekhen, kanna chole ashche 😭', 'Gallery-r mama ball dhore selfie nitese!', 'Ball ta space-e pathay dilo mama, NASA call dise!', 'DHAMAKA! Puro stadium nachtese!'],
+  four: ['Char! Fielder shudhu dekhlo, kichu korte parlo na', 'Gap-e dhukaye dilo, ekdom GPS diye!', 'Ki shundor timing, makhon-e chhuri cholar moto!', 'Fielder dourai dourai shesh, ball boundary-te 😮‍💨', 'Rope er dike jaitese… jaitese… CHAR!'],
+  caught: ['Dhore felse! Ar chalaki koris na mama 😂', 'Boro shot marte giye bipode porlo!', 'Uporei uthse, nichei namse fielder er hate!', 'Jaa! Bari jaa, bhaat kha ar ghuma 😴', 'Eto upore marle to dhorbei mama!'],
+  dropped: ['Ki korli re! Haat-e tel makha naki? 🫠', 'Ball dhorte pare na, biye korbe kemne?', 'Hatt! Makhon er moto haat theke pichle gelo', 'Captain er matha gorom, eita to sohoj catch chilo!'],
+  bowled: ['Stump uira gese mama, khuje pabi na! 💥', 'Kiire mama ball chokhe dekhos na?', 'Kalboishakhi! Stump-e shob ulot palot!', 'Bowled! Ja, cha kha aisha ☕', 'Middle stump nai! Dorja khola rakhle to hobei'],
+  dot: ['Kiire mama ball chokhe dehina, aise moa bowler! 🔥', 'Dot! Bat ta ki shudhu shajano?', 'Ball gelo, run gelo na 🙃', 'Ektu dekhe khel mama, eta gully na!', 'Bowler hashtese, batter ghamtese 😅'],
+  run: ['Dour dour dour! {r} nilo', 'Chupchap {r} niye nilo, kew tero pailo na', 'Thela dhakka kore {r}!'],
+  block: ['Dorja bondho, kichu dhukbe na 🚪', 'Tuk tuk khelte ashse naki mama?', 'Block! Test match er practice cholche'],
+  wideLeg: ['Wide! Bowler bhai, stump ta oi dike 👉', 'Leg side-e! Eita ki ball, naki GPS nosto?'],
+  wideOff: ['Wide! Eto bahire keno mama, batter ke bhoy pao?', 'Tramline er baire! Ektu kache dao na ball ta'],
+  noball: ['No ball! Pa ta ektu kom bara mama 🦶', 'Line pore gese! Free hit, ebar moja hobe 😈'],
+  notout: ['Bachlo! Bhagyo bhalo, no ball chilo 😅', 'Free hit-e ki out hoy mama? Hoy na!']
+};
+const line = (k, r) => {
+  const pool = DESHI[k] && Math.random() < 0.6 ? DESHI[k] : LINES[k] || DESHI[k];
+  return pick(pool).replace('{r}', r + (r === 1 ? ' run' : ' runs'));
+};
+const pop = (en, bn) => Math.random() < 0.45 ? pick(bn) : pick(en);
 
 function update(dt) {
   st += dt;
@@ -451,13 +470,13 @@ function deliveryUpdate(dt) {
 }
 let umpSignal = null;
 function extraFx(extra) {
-  if (extra === 'wd') { umpSignal = 'wide'; comic('WIDE!', '#6ee7ff', 56, true, '30%'); ticker(SIM.ballAt(D, D.T).x * SIM.hand(striker()) < 0 ? 'Wide! Drifting down the leg side.' : 'Wide! Outside the tramline.'); }
-  if (extra === 'nb') { umpSignal = 'noball'; comic('NO BALL!', '#ff9f1c', 56, true, '30%'); setTimeout(() => banner('FREE HIT', 'next ball · can\'t be out', '#ff9f1c'), 700); ticker('Overstepped! No ball. Free hit coming up!'); }
+  if (extra === 'wd') { umpSignal = 'wide'; comic('WIDE!', '#6ee7ff', 56, true, '30%'); const legSide = SIM.ballAt(D, D.T).x * SIM.hand(striker()) < 0; ticker(Math.random() < 0.6 ? pick(DESHI[legSide ? 'wideLeg' : 'wideOff']) : legSide ? 'Wide! Drifting down the leg side.' : 'Wide! Outside the tramline.'); }
+  if (extra === 'nb') { umpSignal = 'noball'; comic('NO BALL!', '#ff9f1c', 56, true, '30%'); setTimeout(() => banner('FREE HIT', 'next ball · can\'t be out', '#ff9f1c'), 700); ticker(Math.random() < 0.6 ? pick(DESHI.noball) : 'Overstepped! No ball. Free hit coming up!'); }
 }
 function bowledFx(safe) {
   stumpsHit = { t: now, dir: Math.sign(SIM.ballAt(D, D.T).x || 1) }; sfx('stumps'); shake(0.25);
-  if (safe) { comic('NOT OUT!', '#ffe14a', 54, true); ticker('Stumps shattered… but it\'s a ' + (D.noBall ? 'no ball' : 'free hit') + '. Survives!'); return; }
-  comic(pick(['TIMBER!', 'BOWLED!', 'CLEANED UP!']), '#ff3d3d', 64, true); ticker(line('bowled'));
+  if (safe) { comic('NOT OUT!', '#ffe14a', 54, true); ticker(Math.random() < 0.6 ? pick(DESHI.notout) : 'Stumps shattered… but it\'s a ' + (D.noBall ? 'no ball' : 'free hit') + '. Survives!'); return; }
+  comic(pop(['TIMBER!', 'BOWLED!', 'CLEANED UP!'], ['UIRA GESE!', 'GELO RE!', 'SHESH!']), '#ff3d3d', 64, true); ticker(line('bowled'));
 }
 function dotFx(sw) { if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); ticker(line('dot')); sfx('catch'); }
 
@@ -481,8 +500,8 @@ function hitUpdate(dt) {
     }
     if (t >= s.t && !hitFlags.event) {
       hitFlags.event = 1;
-      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pick(['CAUGHT!', 'GONE!', 'OUT!']), '#ff3d3d', 66, true); ticker(line('caught')); hitFlags.catchPose = 1; }
-      else if (h.kind === 'dropped') { sfx('ooh'); comic('BUTTERFINGERS!', '#ff9f1c', 46, true); ticker(line('dropped')); hitFlags.sad = 1; }
+      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pop(['CAUGHT!', 'GONE!', 'OUT!'], ['DHORSE!', 'JAA BARI JAA!', 'OUT RE!']), '#ff3d3d', 66, true); ticker(line('caught')); hitFlags.catchPose = 1; }
+      else if (h.kind === 'dropped') { sfx('ooh'); comic(pop(['BUTTERFINGERS!'], ['HAAT-E TEL!', 'KI KORLI RE!']), '#ff9f1c', 46, true); ticker(line('dropped')); hitFlags.sad = 1; }
       else sfx('catch');
     }
     if (hitFlags.catchPose && t > s.t + 0.4) fl.pose = 'cheer';
@@ -495,12 +514,12 @@ function hitUpdate(dt) {
     hitFlags.cross = 1;
     if (h.kind === 'six') {
       shake(0.35); sfx('crowd'); crowdCheer(1);
-      comic(pick(['KABOOM!', 'KAPOW!', 'SMAAASH!', 'BOOM!', 'WHAM!']), '#ffe14a', 80, true);
+      comic(pop(['KABOOM!', 'KAPOW!', 'SMAAASH!', 'BOOM!', 'WHAM!'], ['DHAMAKA!', 'JOSHHH!', 'CHHAKKA!', 'BOOM BOOM!', 'MAAMA!!']), '#ffe14a', 80, true);
       if (h.dist) setTimeout(() => comic(h.dist + 'm', '#fff', 38, false, '52%', true), 250);
       fielders[5].pose = 'sad'; ticker(line('six'));
     } else if (h.kind === 'four') {
       shake(0.12); sfx('crowd'); crowdCheer(0.5);
-      comic(pick(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!']), '#6ee7ff', 58, true); ticker(line('four'));
+      comic(pop(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!'], ['CHAAR!', 'JHAKAAS!', 'SHEI!']), '#6ee7ff', 58, true); ticker(line('four'));
     }
   }
   if (h.kind === 'six' && h.land >= 0 && t >= h.path[h.land].t && !hitFlags.land) { hitFlags.land = 1; const L = h.path[h.land]; burstConfetti(L.x, L.y, 2, 160, 7); }
