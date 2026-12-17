@@ -2,7 +2,11 @@
 export const ATTRS = ['TIM', 'POW', 'PLC', 'BWL', 'ACC', 'FLD'];
 export const ROLE_NAME = { BAT: 'Batter', WK: 'Keeper', AR: 'All-rounder', FAST: 'Fast bowler', SPIN: 'Spinner' };
 
-const NICK = ['Tufan', 'Bijli', 'Chhakka', 'Dhoom', 'Pataka', 'Jhor', 'Rocket', 'Baagh', 'Agun', 'Toofani', 'Danpite', 'Ghurni', 'Jadu', 'Shonar', 'Laal', 'Tornado', 'Boom', 'Gully'];
+// street-cricket nicknames: unique per squad
+const NICK = ['Tufan', 'Bijli', 'Chhakka', 'Dhoom', 'Pataka', 'Jhor', 'Rocket', 'Baagh', 'Agun', 'Danpite', 'Ghurni', 'Jadu', 'Shonar', 'Tornado', 'Boom', 'Gully',
+  'Fuchka', 'Jhalmuri', 'Chotpoti', 'Rosogolla', 'Kancha Morich', 'Ilish', 'Mishti', 'Singara', 'Lungi', 'Gamchha', 'Rickshaw', 'Tempo', 'Bhoot', 'Haowa', 'Dhakai',
+  'Chocolate', 'Pagla', 'Lal Mia', 'Kala Pahar', 'Chikon', 'Motu', 'Tokai', 'Bulbul', 'Golla', 'Batasha', 'Halim', 'Pitha', 'Shutki', 'Doi', 'Bakorkhani', 'Bombay Toast',
+  'Load Shedding', 'Jam', 'Torkari', 'Uncle', 'Nana', 'Chacha', 'Mama', 'Kakku', 'Senior', 'Junior', 'Captain', 'Professor', 'Doctor', 'Hero', 'Chinaman'];
 const FIRST = ['Rakib', 'Sajid', 'Nayeem', 'Tanvir', 'Imon', 'Rasel', 'Shuvo', 'Arif', 'Mahin', 'Ridoy', 'Sohel', 'Jisan', 'Opu', 'Rony', 'Babu', 'Polash', 'Mithun', 'Nafis', 'Zubair', 'Anik', 'Hridoy', 'Sabbir', 'Fahim', 'Rifat', 'Tushar', 'Sakil', 'Rumel', 'Ovi'];
 
 const rint = (a, b) => Math.round(a + Math.random() * (b - a));
@@ -24,10 +28,15 @@ const WEIGHTS = {
 };
 
 let uid = 0;
+export function makeName(used) {
+  let nick, first;
+  for (let i = 0; i < 60; i++) { nick = pick(NICK); if (!used || !used.has('n:' + nick)) break; }
+  for (let i = 0; i < 60; i++) { first = pick(FIRST); if (!used || !used.has('f:' + first)) break; }
+  if (used) { used.add('n:' + nick); used.add('f:' + first); }
+  return nick + ' ' + first;
+}
 export function genPlayer(role, bonus = 0, usedNames) {
-  let name;
-  for (let i = 0; i < 20; i++) { name = pick(NICK) + ' ' + pick(FIRST); if (!usedNames || !usedNames.has(name)) break; }
-  if (usedNames) usedNames.add(name);
+  const name = makeName(usedNames);
   const t = TEMPL[role], s = {};
   for (const k of ATTRS) s[k] = Math.min(95, rint(t[k][0], t[k][1]) + bonus);
   const style = role === 'SPIN' ? 'spin' : role === 'FAST' ? 'pace' : role === 'AR' ? (Math.random() < 0.5 ? 'pace' : 'spin') : 'med';
@@ -96,6 +105,12 @@ export function loadProfile() {
   }
   let fixed = false;
   for (const pl of p.pool) if (!pl.bat) { assignHands(pl); fixed = true; }
+  const used = new Set();
+  for (const pl of p.pool) {
+    const nick = pl.name.split(' ').slice(0, -1).join(' '), first = pl.name.split(' ').pop();
+    if (used.has('n:' + nick) || used.has('f:' + first)) { pl.name = makeName(used); fixed = true; }
+    else { used.add('n:' + nick); used.add('f:' + first); }
+  }
   if (fixed) saveProfile(p);
   return p;
 }
