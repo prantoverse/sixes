@@ -349,6 +349,7 @@ function applyBall(o) {
   if (o.runs === 6) { I.sixes++; sb.sixes++; ms.sixes++; }
   if (o.runs === 4) { I.fours++; sb.fours++; ms.fours++; }
   if (o.fielder) mstat(o.fielder).fielded++;
+  streaks(I, fig, o);
   I.overBalls.push(o.out ? 'W' : o.extra ? (o.extra === 'wd' ? 'Wd' : 'Nb' + (o.runs ? o.runs : '')) : String(o.runs));
   if (o.out) {
     I.wkts++; sb.out = true; fig.wkts++; mb.wkts++;
@@ -720,6 +721,35 @@ function comic(text, color, size, burst, top, small, sub) {
   el.style.top = top || '38%';
   el.innerHTML = (burst ? '<div class="b" style="background-color:' + (color === '#ffe14a' ? '#ff3d6e' : '#ffe14a') + '"></div>' : '') + '<div class="t" style="font-size:' + sz + 'px;color:' + color + '">' + text + '</div>' + (sub ? '<div class="sl">' + sub + '</div>' : '');
   $('fxLayer').appendChild(el); setTimeout(() => el.remove(), sub ? 2300 : 1500);
+}
+// ---------- streaks: sixes in a row, hat-tricks ----------
+const SIX_STREAK = {
+  2: ['DOUBLE DHAMAKA!', ['Ek-e chhakka, dui-e boom! Bowler-er BP barche 📈', 'Back to back! Bowler ekhon jaanalar baire takay 🪟', 'Abar?! Mama shanti dao 😩']],
+  3: ['HAT-TRICK OF SIXES!', ['Bowler ammu-ke phone dicche 📞', 'Teen-ta chhakka, teen-ta chayer cup khali ☕☕☕', 'Ei bowler-er bari kothay? Shanto-na dite jabo 🙏']],
+  4: ['FOUR IN A ROW!', ['Stadium-er bahire chayer dokan-e ball porche ☕', 'Gallery-te ekhon helmet pore boshte hobe ⛑️', 'Captain bowler-ke dhore niye gese 🫢']],
+  5: ['FIVE! FIVE!!', ['Bowler resign letter likhche ✍️', 'Ball shesh, notun ball anao! 🛒', 'Ei over-e TV channel-er TRP double 📺']],
+  6: ['SIX SIXES!!!', ['Ei over ta museum-e rakha hobe 🏛️', 'Itihash! Nana-nati shobai golpo korbe 👴👶', 'Bowler ar kono din bowling korbe na 🕊️']]
+};
+const WK_STREAK = {
+  2: ['ON A HAT-TRICK!', ['Next batter er haat kapche 🥶', 'Pavilion-e line lege gese 🚶🚶', 'Batter-ra helmet na, doa pore ashche 🤲']],
+  3: ['HAT-TRICK!!!', ['Teen bar out! Batting line-up na, tash-er ghor 🃏', 'Hat-trick! Bowler ke kandhe tulo 🙌', 'Teen-ta wicket, ekta o run na. Bhalo bhalo 😈']],
+  4: ['FOUR IN FOUR!', ['Bowler na, eita to bulldozer 🚜', 'Batting team bari jacche, gari dakao 🚐']],
+  5: ['FIVE IN FIVE!', ['Puro team bari ja, bhaat kha 🍚', 'Record book-e naam uthlo! 📖']]
+};
+function streaks(I, fig, o) {
+  if (o.extra === 'wd') return;                      // wides don't break a streak
+  I.sixStreak = o.runs === 6 ? (I.sixStreak || 0) + 1 : 0;
+  fig.wStreak = o.out ? (fig.wStreak || 0) + 1 : 0;
+  const n6 = I.sixStreak, nw = fig.wStreak;
+  if (n6 >= 2) {
+    const [t, subs] = SIX_STREAK[Math.min(n6, 6)];
+    setTimeout(() => { banner(n6 > 6 ? n6 + ' IN A ROW?!' : t, pick(subs), '#ff3d6e'); sfx('crowd'); crowdCheer(1); }, 900);
+    ticker(n6 + ' sixes in a row! ' + pick(['Kono thamathami nai!', 'Ki shuru holo eta!', 'The bowler wants his mum.']));
+  }
+  if (nw >= 2) {
+    const [t, subs] = WK_STREAK[Math.min(nw, 5)];
+    setTimeout(() => { banner(t, pick(subs), nw >= 3 ? '#e8323c' : '#2f6bff'); if (nw >= 3) { sfx('crowd'); crowdCheer(1); burstConfetti(0, 0, 3, 220, 10); } }, 1000);
+  }
 }
 function banner(a, s, col) {
   const el = document.createElement('div'); el.className = 'banner';
