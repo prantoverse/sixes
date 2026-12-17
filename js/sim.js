@@ -46,15 +46,22 @@ export function makeField(over, hist) {
 
 // ---------- deliveries ----------
 // kinds per bowler style
-export const KINDS = {
+const KIND_SETS = {
   pace: [['pace', 'PACE'], ['slower', 'SLOWER'], ['yorker', 'YORKER'], ['bouncer', 'BOUNCER']],
-  spin: [['offspin', 'OFF SPIN'], ['legspin', 'LEG SPIN'], ['flight', 'FLIGHTED'], ['arm', 'ARM BALL']],
-  med:  [['medium', 'MEDIUM'], ['slower', 'SLOWER'], ['yorker', 'YORKER']]
+  med:  [['medium', 'MEDIUM'], ['slower', 'SLOWER'], ['yorker', 'YORKER']],
+  OB:  [['offbreak', 'OFF BREAK'], ['flight', 'FLIGHTED'], ['arm', 'ARM BALL']],
+  LB:  [['legbreak', 'LEG BREAK'], ['googly', 'GOOGLY'], ['flight', 'FLIGHTED']],
+  SLA: [['sla', 'LEFT-ARM SPIN'], ['flight', 'FLIGHTED'], ['arm', 'ARM BALL']],
+  LWS: [['chinaman', 'CHINAMAN'], ['wrongun', "WRONG'UN"], ['flight', 'FLIGHTED']]
 };
+export const kindsFor = b => KIND_SETS[b.style === 'spin' ? (b.spin || 'OB') : b.style];
+// stock turn direction in world x (+x = off side of a right-hander): off-break turns into a RHB
+const STOCK_TURN = { OB: -1, LB: 1, SLA: 1, LWS: -1 };
 // target: {x, y} bounce point on the pitch (y < BAT.y). bowler: player
-export function makeDelivery(kind, target, bowler) {
-  const pm = fx.paceMul(bowler), sc = fx.scatter(bowler);
-  const d = { kind, rx: 0.55, rz: 2.15, turn: 0, extraZ: 0.3, win: 1 };
+export function makeDelivery(kind, target, bowler, scatterMul = 1) {
+  const pm = fx.paceMul(bowler), sc = fx.scatter(bowler) * scatterMul, tm = fx.turnMul(bowler);
+  const stock = STOCK_TURN[bowler.spin || 'OB'];
+  const d = { kind, rx: bowler.arm === 'L' ? -0.55 : 0.55, rz: 2.15, turn: 0, extraZ: 0.3, win: 1, leftArm: bowler.arm === 'L' };
   let T = 1;
   switch (kind) {
     case 'pace': T = rand(0.92, 1.0) * pm; d.win = 0.88; break;
@@ -62,9 +69,10 @@ export function makeDelivery(kind, target, bowler) {
     case 'slower': T = rand(1.22, 1.3); d.win = 0.9; d.extraZ = 0.7; break;
     case 'yorker': T = rand(0.95, 1.02) * pm; d.win = 0.74; target = { x: target.x, y: BAT.y - 0.6 }; break;
     case 'bouncer': T = rand(0.95, 1.02) * pm; d.win = 0.9; target = { x: target.x, y: BAT.y - 11.5 }; break;
-    case 'offspin': T = rand(1.25, 1.36); d.turn = -0.8 * fx.turnMul(bowler); d.extraZ = 1.1; break;
-    case 'legspin': T = rand(1.25, 1.36); d.turn = 0.8 * fx.turnMul(bowler); d.extraZ = 1.1; d.win = 0.95; break;
-    case 'flight': T = rand(1.38, 1.48); d.turn = rand(-0.4, 0.4); d.extraZ = 1.6; d.win = 1.05; break;
+    case 'offbreak': case 'legbreak': case 'sla': case 'chinaman':
+      T = rand(1.25, 1.36); d.turn = 0.8 * stock * tm; d.extraZ = 1.1; d.win = kind === 'legbreak' || kind === 'chinaman' ? 0.95 : 1; break;
+    case 'googly': case 'wrongun': T = rand(1.25, 1.34); d.turn = -0.7 * stock * tm; d.extraZ = 1.1; d.win = 0.82; break;
+    case 'flight': T = rand(1.38, 1.48); d.turn = 0.5 * stock * tm; d.extraZ = 1.6; d.win = 1.05; break;
     case 'arm': T = rand(1.08, 1.15); d.extraZ = 0.6; d.win = 0.85; break;
   }
   d.T = T;
@@ -96,15 +104,16 @@ export function ballAt(d, t) {
 }
 
 // ---------- AI bowling ----------
-export function botDelivery(bowler, over) {
-  const kinds = KINDS[bowler.style];
-  const w = bowler.style === 'spin' ? [0.32, 0.32, 0.18, 0.18] : bowler.style === 'pace' ? [0.5, 0.2, 0.18, 0.12] : [0.6, 0.25, 0.15];
+export function botDelivery(bowler, over, scatterMul) {
+  const kinds = kindsFor(bowler);
+  const w = bowler.style === 'spin' ? [0.55, 0.25, 0.2] : bowler.style === 'pace' ? [0.5, 0.2, 0.18, 0.12] : [0.6, 0.25, 0.15];
   let r = Math.random(), k = kinds[0][0];
   for (let i = 0; i < kinds.length; i++) if ((r -= w[i]) <= 0) { k = kinds[i][0]; break; }
   const onLine = Math.random() < 0.5;
-  const tx = onLine ? rand(-0.15, 0.15) : (Math.random() < 0.75 ? rand(0.25, 0.8) : rand(-0.6, -0.25));
+  const off = BAT.x < 0 ? -1 : 1;   // aim outside the batter's off stump
+  const tx = onLine ? rand(-0.15, 0.15) : off * (Math.random() < 0.75 ? rand(0.25, 0.8) : rand(-0.6, -0.25));
   const ty = BAT.y - rand(3, 7.5) - over * 0.1;
-  return makeDelivery(k, { x: tx, y: ty }, bowler);
+  return makeDelivery(k, { x: tx, y: ty }, bowler, scatterMul);
 }
 
 // ---------- batting ----------
@@ -117,14 +126,16 @@ export function timingTier(dt, D, batter, bowler, defend) {
   return tier;
 }
 // aim: {theta, loft}. returns launch velocity
+export const hand = b => b && b.bat === 'L' ? -1 : 1;
+export const mirrorHomes = (homes, h) => h > 0 ? homes : homes.map(o => ({ ...o, x: -o.x }));
 export function shotVelocity(tier, dt, aim, D, batter) {
   let theta = aim.theta, v, elev, big = false;
   if (tier === 'block') { theta += rand(-10, 10) * DEG; v = rand(3, 6); elev = 2 * DEG; }
-  else if (tier === 'edge') { theta = (dt < 0 ? -1 : 1) * rand(130, 172) * DEG; v = rand(14, 24); elev = (Math.random() < 0.55 ? rand(-6, 3) : rand(6, 22)) * DEG; }
+  else if (tier === 'edge') { theta = (dt < 0 ? -1 : 1) * hand(batter) * rand(130, 172) * DEG; v = rand(14, 24); elev = (Math.random() < 0.55 ? rand(-6, 3) : rand(6, 22)) * DEG; }
   else {
     const pw = { perfect: 1, good: 0.78, ok: 0.42 }[tier] * fx.powerMul(batter);
     const err = { perfect: 3, good: 9, ok: 16 }[tier] * fx.dirErrMul(batter);
-    const bias = { perfect: 0, good: 7, ok: 16 }[tier] * Math.sign(dt);
+    const bias = { perfect: 0, good: 7, ok: 16 }[tier] * Math.sign(dt) * hand(batter);
     theta += (rand(-err, err) + bias) * DEG;
     let p = pw;
     if (D.kind === 'yorker' && aim.loft > 0.4) p *= 0.8;

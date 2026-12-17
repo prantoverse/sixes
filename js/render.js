@@ -179,6 +179,11 @@ class Stick {
     this.shadow.rotation.x = -Math.PI / 2; this.shadow.position.y = 0.02; this.g.add(this.shadow);
     scene.add(this.g);
   }
+  // left-handed: bat in the other hand and mirrored swing
+  setHand(left) {
+    if (!this.bat || this.left === left) return;
+    this.left = left; (left ? this.armL : this.armR).add(this.bat);
+  }
   setColors(jersey, trim, helmet) {
     this.jersey.color.setHex(jersey); this.trim.color.setHex(trim);
     if (this.helmetMat && helmet != null) this.helmetMat.color.setHex(helmet);
@@ -201,9 +206,10 @@ class Stick {
       this.hip.position.y = 0.55; this.legL.rotation.z = -0.7; this.legR.rotation.z = 0.7; this.legL.rotation.x = this.legR.rotation.x = 0.3;
       this.chest.rotation.x = 0.35; this.armL.rotation.x = this.armR.rotation.x = -0.9; this.armL.rotation.z = 0.2; this.armR.rotation.z = -0.2;
     } else if (name === 'bowl') {
-      // e: 0..1 through the delivery stride
+      // e: 0..1 through the delivery stride; this.lefty = left-arm bowler
+      const bArm = this.lefty ? this.armL : this.armR, oArm = this.lefty ? this.armR : this.armL;
       this.legL.rotation.x = -0.6; this.legR.rotation.x = 0.5;
-      this.armR.rotation.x = -Math.PI * 2 * clamp(e, 0, 1) - 0.3; this.armL.rotation.x = -2.6 + e * 2; this.chest.rotation.x = 0.2 * e;
+      bArm.rotation.x = -Math.PI * 2 * clamp(e, 0, 1) - 0.3; oArm.rotation.x = -2.6 + e * 2; this.chest.rotation.x = 0.2 * e;
     } else if (name === 'catch') {
       this.armL.rotation.x = this.armR.rotation.x = -2.3; this.armL.rotation.z = 0.25; this.armR.rotation.z = -0.25;
     } else if (name === 'dive') {
@@ -214,22 +220,23 @@ class Stick {
       this.armL.rotation.x = this.armR.rotation.x = -2.7; this.armL.rotation.z = 0.6; this.armR.rotation.z = -0.6; this.chest.rotation.x = 0.35;
     } else if (name === 'bat' || name === 'swing') {
       // batting stance: side-on, knees bent, bat down near back foot; e = swing progress 0..1
+      const m = this.left ? -1 : 1, lead = this.left ? this.armR : this.armL, back = this.left ? this.armL : this.armR;
       this.hip.position.y = 0.86; this.legL.rotation.z = -0.22; this.legR.rotation.z = 0.22; this.chest.rotation.x = 0.25;
-      this.armL.rotation.x = this.armR.rotation.x = -0.45; this.armL.rotation.z = -0.35; this.armR.rotation.z = 0.05; this.armL.position.x = -0.12;
-      if (name === 'bat') { this.arms.rotation.y = 0.5 + e; this.arms.rotation.x = 0.25 + e * 0.5; if (this.bat) this.bat.rotation.x = -0.2; }
+      lead.rotation.x = back.rotation.x = -0.45; lead.rotation.z = -0.35 * m; back.rotation.z = 0.05 * m;
+      if (name === 'bat') { this.arms.rotation.y = (0.5 + e) * m; this.arms.rotation.x = 0.25 + e * 0.5; if (this.bat) this.bat.rotation.x = -0.2; }
       else {
         // backlift -> contact (e=.45) -> follow-through
         const k = e;
-        this.arms.rotation.y = lerp(1.3, -1.9, k);
+        this.arms.rotation.y = lerp(1.3, -1.9, k) * m;
         this.arms.rotation.x = k < 0.45 ? lerp(-1.6, 0.3, k / 0.45) : lerp(0.3, -2.2, (k - 0.45) / 0.55);
-        this.chest.rotation.y = lerp(0.4, -0.7, k);
+        this.chest.rotation.y = lerp(0.4, -0.7, k) * m;
         if (this.bat) this.bat.rotation.x = k < 0.45 ? lerp(-1.2, 0, k / 0.45) : lerp(0, -0.8, (k - 0.45) / 0.55);
       }
-      this.armL.position.x = -0.12;
+      this.armL.position.x = this.left ? -0.22 : -0.12; this.armR.position.x = this.left ? 0.12 : 0.22;
     } else {
       this.armL.rotation.z = 0.15 + Math.sin(t * 2) * 0.03; this.armR.rotation.z = -0.15;
     }
-    if (name !== 'bat' && name !== 'swing') this.armL.position.x = -0.22;
+    if (name !== 'bat' && name !== 'swing') { this.armL.position.x = -0.22; this.armR.position.x = 0.22; }
   }
 }
 
@@ -327,12 +334,12 @@ export function render(view, t, dt) {
   // players
   view.field.forEach((f, i) => {
     const s = sticks.field[i]; s.g.visible = f.visible !== false;
-    s.g.position.copy(V(f.x, f.y, 0)); s.g.rotation.y = f.face != null ? f.face : faceToward(f.x, f.y, BAT.x, BAT.y);
+    s.g.position.copy(V(f.x, f.y, 0)); s.g.rotation.y = f.face != null ? f.face : faceToward(f.x, f.y, BAT.x, BAT.y); s.lefty = !!f.leftArm;
     s.pose(f.pose || 'idle', t + i, f.e || 0);
   });
   view.bat.forEach((b, i) => {
-    const s = sticks.bat[i]; s.g.position.copy(V(b.x, b.y, 0));
-    s.g.rotation.y = b.face != null ? b.face : Math.PI - 0.75;
+    const s = sticks.bat[i]; s.g.position.copy(V(b.x, b.y, 0)); s.setHand(!!b.left);
+    s.g.rotation.y = b.face != null ? b.face : Math.PI - 0.75 * (b.left ? -1 : 1);
     s.pose(b.pose, t + i * 3, b.e || 0);
   });
   // ball

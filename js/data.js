@@ -31,8 +31,26 @@ export function genPlayer(role, bonus = 0, usedNames) {
   const t = TEMPL[role], s = {};
   for (const k of ATTRS) s[k] = Math.min(95, rint(t[k][0], t[k][1]) + bonus);
   const style = role === 'SPIN' ? 'spin' : role === 'FAST' ? 'pace' : role === 'AR' ? (Math.random() < 0.5 ? 'pace' : 'spin') : 'med';
-  return { id: Date.now().toString(36) + (uid++) + Math.random().toString(36).slice(2, 5), name, role, style, s, xp: {}, games: 0, runs: 0, wkts: 0, sixes: 0 };
+  const p = { id: Date.now().toString(36) + (uid++) + Math.random().toString(36).slice(2, 5), name, role, style, s, xp: {}, games: 0, runs: 0, wkts: 0, sixes: 0 };
+  assignHands(p);
+  return p;
 }
+// handedness: ~22% left-handed bats, ~10% 'Zulu' (bat one hand, bowl the other)
+export function assignHands(p) {
+  if (p.bat) return p;
+  p.bat = Math.random() < 0.22 ? 'L' : 'R';
+  p.zulu = Math.random() < 0.1;
+  p.arm = p.zulu ? (p.bat === 'L' ? 'R' : 'L') : p.bat;
+  if (p.style === 'spin') p.spin = p.arm === 'L' ? (Math.random() < 0.75 ? 'SLA' : 'LWS') : (Math.random() < 0.6 ? 'OB' : 'LB');
+  return p;
+}
+// cricket shorthand: RHB/LHB and RAF/LAF/RAM/LAM/OB/LB/SLA/LWS
+export const batTag = p => (p.bat || 'R') + 'HB';
+export function bowlTag(p) {
+  if (p.style === 'spin') return p.spin || 'OB';
+  return (p.arm || 'R') + 'A' + (p.style === 'pace' ? 'F' : 'M');
+}
+export const BOWL_NAME = { RAF: 'Right-arm fast', LAF: 'Left-arm fast', RAM: 'Right-arm medium', LAM: 'Left-arm medium', OB: 'Off-break', LB: 'Leg-break', SLA: 'Slow left-arm', LWS: 'Left-arm wrist spin' };
 export function ovr(p) {
   const w = WEIGHTS[p.role]; let v = 0;
   for (const k in w) v += Math.floor(p.s[k]) * w[k];
@@ -74,6 +92,9 @@ export function loadProfile() {
     p.squad = auto.map(x => x.id);
     saveProfile(p);
   }
+  let fixed = false;
+  for (const pl of p.pool) if (!pl.bat) { assignHands(pl); fixed = true; }
+  if (fixed) saveProfile(p);
   return p;
 }
 export function saveProfile(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {} }

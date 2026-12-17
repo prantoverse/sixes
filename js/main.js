@@ -2,7 +2,7 @@
 import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround } from './render.js';
 import * as SIM from './sim.js';
 import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress } from './data.js';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js';
 import { joinRoom, makeCode } from './net.js';
 
 const CFG = window.SIXES_CONFIG || {};
@@ -54,6 +54,8 @@ const batTeam = () => M.teams[cur().bat];
 const bowlTeam = () => M.teams[cur().bowl];
 const striker = () => batTeam().players[cur().striker];
 const bowlerP = () => bowlTeam().players[cur().curBowler];
+const nonStriker = () => batTeam().players[cur().non];
+const mixedPair = () => (striker().bat || 'R') !== (nonStriker().bat || 'R') ? 1.25 : 1;
 function setState(s) { state = s; st = 0; stateT0 = now; }
 function gameNow() { return now + (performance.now() - lastReal) / 1000 * timeScale; }
 const localBats = () => M && batTeam().side === 'human';
@@ -119,10 +121,22 @@ function placeFielders(I) {
   let k = ft.players.findIndex(p => p.role === 'WK');
   if (k < 0 || k === I.curBowler) k = ft.players.findIndex((p, i) => i !== I.curBowler);
   const others = ft.players.map((p, i) => i).filter(i => i !== k && i !== I.curBowler);
-  const old = fielders;
-  fielders = [0, 1, 2, 3].map(j => ({ x: old[j] ? old[j].x : I.homes[j].x, y: old[j] ? old[j].y : I.homes[j].y, hx: I.homes[j].x, hy: I.homes[j].y, deep: I.homes[j].deep, role: 'field', pl: ft.players[others[j]], pose: 'idle' }));
+  const old = fielders, hs = SIM.mirrorHomes(I.homes, SIM.hand(striker()));
+  BAT.x = 0.3 * SIM.hand(striker());
+  fielders = [0, 1, 2, 3].map(j => ({ x: old[j] ? old[j].x : hs[j].x, y: old[j] ? old[j].y : hs[j].y, hx: hs[j].x, hy: hs[j].y, deep: hs[j].deep, role: 'field', pl: ft.players[others[j]], pose: 'idle' }));
   fielders.push({ x: 0, y: 14.2, hx: 0, hy: 14.2, role: 'keeper', pl: ft.players[k], pose: 'crouch' });
-  fielders.push({ x: 0.7, y: -24, hx: 0.9, hy: -7.5, role: 'bowler', pl: ft.players[I.curBowler], pose: 'idle' });
+  const la = ft.players[I.curBowler].arm === 'L';
+  fielders.push({ x: la ? -0.7 : 0.7, y: -24, hx: la ? -0.9 : 0.9, hy: -7.5, role: 'bowler', pl: ft.players[I.curBowler], pose: 'idle', leftArm: la });
+}
+// flip the field when a batter of the other hand is on strike
+let lastHand = 1;
+function applyHand(announce) {
+  if (!M || fielders.length < 6 || !cur().homes) return;
+  const h = SIM.hand(striker()), hs = SIM.mirrorHomes(cur().homes, h);
+  BAT.x = 0.3 * h;
+  for (let j = 0; j < 4; j++) { fielders[j].hx = hs[j].x; fielders[j].hy = hs[j].y; }
+  if (announce && h !== lastHand) ticker((h < 0 ? 'Left-hander' : 'Right-hander') + ' on strike. Field flips!');
+  lastHand = h;
 }
 function walkHome(dt, sp) {
   if (fielders.length < 6) return;
@@ -137,19 +151,19 @@ function snapHome() { for (let i = 0; i < 5; i++) { fielders[i].x = fielders[i].
 // ================= bowling =================
 function startDelivery(d) {
   D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0;
-  snapHome();
-  fielders[5].x = 0.7; fielders[5].y = -24;
+  applyHand(false); snapHome();
+  fielders[5].x = d.leftArm ? -0.7 : 0.7; fielders[5].y = -24;
   $('bowlbar').classList.add('hide'); hint('');
   setState('runup');
 }
 function humanBowl(target) {
-  const kind = bowlKind || SIM.KINDS[bowlerP().style][0][0];
-  const d = SIM.makeDelivery(kind, target, bowlerP());
+  const kind = bowlKind || SIM.kindsFor(bowlerP())[0][0];
+  const d = SIM.makeDelivery(kind, target, bowlerP(), mixedPair());
   if (room) room.send('bowl', { D: d, bowler: cur().curBowler, homes: cur().homes, over: cur().over, ball: cur().balls });
   startDelivery(d);
 }
 function showBowlUI() {
-  const kinds = SIM.KINDS[bowlerP().style];
+  const kinds = SIM.kindsFor(bowlerP());
   if (!kinds.some(k => k[0] === bowlKind)) bowlKind = kinds[0][0];
   $('kinds').innerHTML = kinds.map(([k, l]) => '<button data-k="' + k + '" class="' + (k === bowlKind ? 'on' : '') + '">' + l + '</button>').join('');
   $('kinds').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bowlKind = b.dataset.k; showBowlUI(); });
@@ -268,7 +282,7 @@ function afterResult() {
     }
     endMatch(); return;
   }
-  if (overEndFlag) startOver(); else { setState('await_bowl'); }
+  if (overEndFlag) startOver(); else { applyHand(true); setState('await_bowl'); }
 }
 
 // ================= main update =================
@@ -295,7 +309,7 @@ function update(dt) {
     case 'await_bowl': {
       walkHome(dt, 10);
       const side = bowlTeam().side;
-      if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over));
+      if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
       else if (side === 'remote' && remoteBowl) { const m = remoteBowl; remoteBowl = null; applyRemoteBowl(m); }
       if (localBats() && side !== 'remote') hint(I.balls < 2 ? 'HOLD & DRAG TO AIM · LET GO TO SWING' : '');
@@ -303,7 +317,7 @@ function update(dt) {
     }
     case 'runup': {
       const u = clamp(st / 1.15, 0, 1), f = fielders[5];
-      f.x = 0.7; f.y = lerp(-24, -10.4, u); f.pose = u < 0.8 ? 'run' : 'bowl'; f.e = (u - 0.8) / 0.4; f.face = 0;
+      f.x = D.leftArm ? -0.7 : 0.7; f.y = lerp(-24, -10.4, u); f.pose = u < 0.8 ? 'run' : 'bowl'; f.e = (u - 0.8) / 0.4; f.face = 0;
       if (Math.floor(st * 6) !== Math.floor((st - dt) * 6)) sfx('step');
       if (u >= 1) {
         setState('delivery');
@@ -441,7 +455,7 @@ function buildView(dt) {
     return v;
   }
   const I = cur();
-  v.field = fielders.map(f => ({ x: f.x, y: f.y, pose: f.pose, e: f.e, face: f.face }));
+  v.field = fielders.map(f => ({ x: f.x, y: f.y, pose: f.pose, e: f.e, face: f.face, leftArm: f.leftArm }));
   // batters
   let prog = 0; const runs = HIT && (HIT.kind === 'run' || HIT.kind === 'dropped') ? HIT.runs : 0;
   if (state === 'hit' && runs) prog = clamp((st - (HIT.kind === 'dropped' ? HIT.path[HIT.ti].t : 0.2)) / 1.4, 0, runs);
@@ -455,8 +469,8 @@ function buildView(dt) {
   if (HIT && HIT.kind === 'caught' && state === 'result') pose = 'sad';
   if (stumpsHit && state === 'result') pose = 'sad';
   const sY = prog > 0 ? runY(BAT.y, -10.3) : BAT.y, nY = prog > 0 ? runY(-10.3, BAT.y) : -10.3;
-  v.bat.push({ x: prog > 0 ? 0.9 : BAT.x, y: sY, pose, e, face: running ? (Math.floor(prog) % 2 ? 0 : Math.PI) : null });
-  v.bat.push({ x: -0.9, y: nY, pose: running ? 'run' : 'idle', face: running ? (Math.floor(prog) % 2 ? Math.PI : 0) : 0.4 });
+  v.bat.push({ x: prog > 0 ? 0.9 : BAT.x, y: sY, pose, e, left: striker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? 0 : Math.PI) : null });
+  v.bat.push({ x: -0.9, y: nY, pose: running ? 'run' : 'idle', left: nonStriker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? Math.PI : 0) : 0.4 });
   // ball
   if (state === 'delivery' && D) v.ball = SIM.ballAt(D, st);
   else if ((state === 'hit' || state === 'result') && HIT) { v.ball = SIM.hitBallPos(HIT, state === 'hit' ? st : HIT.end, fielders); if (HIT.kind === 'six' && state === 'result') v.ball = null; }
@@ -524,8 +538,9 @@ function updateHUD() {
   $('need').textContent = n ? (n.runs > 0 ? 'Need ' + n.runs + ' off ' + n.balls : '') : (M.mode !== 'smash' ? 'First innings' : '');
   $('pp').style.display = I.over < PP_OVERS && !I.done ? 'block' : 'none';
   const s = I.b[I.striker], ns = I.b[I.non];
-  $('batters').innerHTML = '<div class="on">🏏 ' + bt.players[I.striker].name + ' ' + s.runs + ' (' + s.balls + ')</div><div>' + bt.players[I.non].name + ' ' + ns.runs + ' (' + ns.balls + ')</div>';
-  if (I.curBowler >= 0) { const f = I.fig[I.curBowler] || { balls: 0, runs: 0, wkts: 0 }; $('bowlerLine').textContent = '⚾ ' + bw.players[I.curBowler].name + ' ' + f.wkts + '-' + f.runs + ' (' + Math.floor(f.balls / 6) + '.' + f.balls % 6 + ')'; }
+  const lh = p => p.bat === 'L' ? ' <small>(L)</small>' : '';
+  $('batters').innerHTML = '<div class="on">🏏 ' + bt.players[I.striker].name + lh(bt.players[I.striker]) + ' ' + s.runs + ' (' + s.balls + ')</div><div>' + bt.players[I.non].name + lh(bt.players[I.non]) + ' ' + ns.runs + ' (' + ns.balls + ')</div>';
+  if (I.curBowler >= 0) { const f = I.fig[I.curBowler] || { balls: 0, runs: 0, wkts: 0 }; $('bowlerLine').textContent = '⚾ ' + bw.players[I.curBowler].name + ' · ' + bowlTag(bw.players[I.curBowler]) + ' ' + f.wkts + '-' + f.runs + ' (' + Math.floor(f.balls / 6) + '.' + f.balls % 6 + ')'; }
   else $('bowlerLine').textContent = '';
   $('balls').innerHTML = I.overBalls.map(b => '<span class="' + (b === 'W' ? 'w' : b === '6' ? 's6' : b === '4' ? 's4' : b === '0' ? 'd' : '') + '">' + (b === '0' ? '•' : b) + '</span>').join('');
 }
@@ -534,7 +549,7 @@ function updateHUD() {
 const ICON = { BAT: '🏏', WK: '🧤', AR: '⚡', FAST: '🔥', SPIN: '🌀' };
 function cardHTML(p, extra) {
   const o = ovr(p);
-  return '<div class="pc ' + tier(o) + ' ' + (extra || '') + '" data-id="' + p.id + '"><div class="top"><div><div class="ovr">' + o + '</div><div class="role">' + p.role + '</div></div><div class="sil">' + ICON[p.role] + '</div></div><div class="nm">' + p.name + '</div><div class="at">' +
+  return '<div class="pc ' + tier(o) + ' ' + (extra || '') + '" data-id="' + p.id + '"><div class="top"><div><div class="ovr">' + o + '</div><div class="role">' + p.role + '</div></div><div class="sil">' + ICON[p.role] + '</div></div><div class="nm">' + p.name + '</div><div class="hd"><span>' + batTag(p) + '</span>' + (canBowl(p) ? '<span>' + bowlTag(p) + '</span>' : '') + (p.zulu ? '<span class="zulu">⚡ZULU</span>' : '') + '</div><div class="at">' +
     ATTRS.map(k => '<div><b>' + Math.floor(p.s[k]) + '</b>' + attrLabel(p, k) + '</div>').join('') + '</div></div>';
 }
 let squadSel = [];
@@ -565,7 +580,7 @@ function showBowlerPicker(I, cb) {
   $('pickList').innerHTML = idx.map(i => { const p = t.players[i];
     if (!canBowl(p)) return '';
     const f = I.fig[i] || { balls: 0, runs: 0, wkts: 0 }, ok = list.includes(i);
-    return '<div class="pc mini ' + tier(ovr(p)) + (ok ? '' : ' dis') + '" data-i="' + i + '"><div class="ovr">' + Math.floor(p.s.BWL) + '</div><div class="nm">' + p.name + '<br><small>' + ROLE_NAME[p.role] + ' · ' + attrLabel(p, 'BWL') + ' ' + Math.floor(p.s.BWL) + ' · ACC ' + Math.floor(p.s.ACC) + '</small></div><div>' + Math.floor(f.balls / 6) + ' ov<br>' + f.wkts + '-' + f.runs + '</div></div>';
+    return '<div class="pc mini ' + tier(ovr(p)) + (ok ? '' : ' dis') + '" data-i="' + i + '"><div class="ovr">' + Math.floor(p.s.BWL) + '</div><div class="nm">' + p.name + '<br><small>' + BOWL_NAME[bowlTag(p)] + ' · ' + attrLabel(p, 'BWL') + ' ' + Math.floor(p.s.BWL) + ' · ACC ' + Math.floor(p.s.ACC) + '</small></div><div>' + Math.floor(f.balls / 6) + ' ov<br>' + f.wkts + '-' + f.runs + '</div></div>';
   }).join('');
   $('pickList').querySelectorAll('.pc').forEach(c => c.onclick = () => { hideAll(true); cb(+c.dataset.i); });
   show('pickScr', true);
