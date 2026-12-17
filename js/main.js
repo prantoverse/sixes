@@ -169,8 +169,31 @@ function meterVal() { const x = ((now - meterT0) / 1.15) % 2; return x < 1 ? x :
 // bowling flow: aim (drag/arrows) -> movement gauge (tap) -> speed meter (tap) -> bowl
 let bowlStage = 'aim', moveT0 = 0, moveSlot = 0;
 const MOVE_N = 5, MOVE_DWELL = 0.17;            // slots: 0 ⇇ heavy left · 1 ← · 2 • · 3 → · 4 ⇉ heavy right (screen directions)
+// hollow fan of arrows (like a hand-drawn fan): outer = cutters / big turn, inner = swing / turn, middle = straight
+const FAN = [[112, 122, 108, 88, 80, 66, 24, 62], [122, 122, 120, 92, 108, 62, 76, 38], [130, 122, 130, 90, 130, 52, 130, 20]];
+FAN.push(FAN[1].map((v, i) => i % 2 ? v : 260 - v), FAN[0].map((v, i) => i % 2 ? v : 260 - v));
+function arrowPath(c, w = 6.5, head = 13) {
+  const P = t => { const u = 1 - t; return [u*u*u*c[0] + 3*u*u*t*c[2] + 3*u*t*t*c[4] + t*t*t*c[6], u*u*u*c[1] + 3*u*u*t*c[3] + 3*u*t*t*c[5] + t*t*t*c[7]]; };
+  const L = [], R = []; let last, tan;
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24, p = P(t), q = P(Math.min(1, t + 0.01)), r = P(Math.max(0, t - 0.01));
+    tan = [q[0] - r[0], q[1] - r[1]]; const n = Math.hypot(...tan); tan = [tan[0] / n, tan[1] / n];
+    const nx = -tan[1], ny = tan[0], ww = w * (0.7 + 0.3 * t);
+    if (i < 24) { L.push([p[0] + nx * ww, p[1] + ny * ww]); R.push([p[0] - nx * ww, p[1] - ny * ww]); }
+    last = p;
+  }
+  const nx = -tan[1], ny = tan[0], hw = w + 7;
+  const pts = [...L, [last[0] + nx * hw, last[1] + ny * hw], [last[0] + tan[0] * head, last[1] + tan[1] * head], [last[0] - nx * hw, last[1] - ny * hw], ...R.reverse()];
+  return 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z';
+}
+function buildFan(spin) {
+  const lab = spin ? ['BIG TURN', 'TURN', 'STRAIGHT', 'TURN', 'BIG TURN'] : ['CUTTER', 'SWING', 'STRAIGHT', 'SWING', 'CUTTER'];
+  const lx = [30, 70, 130, 190, 230];
+  $('moveSvg').innerHTML = FAN.map((c, i) => '<path class="mv' + (i % 4 === 0 ? ' heavy' : '') + '" d="' + arrowPath(c) + '"/>').join('') +
+    lab.map((t, i) => '<text x="' + lx[i] + '" y="' + (i === 2 ? 142 : i % 4 === 0 ? 84 : 142) + '" text-anchor="middle">' + t + '</text>').join('');
+}
 function moveIdx() { const k = Math.floor((now - moveT0) / MOVE_DWELL) % (2 * MOVE_N - 2); return k < MOVE_N ? k : 2 * MOVE_N - 2 - k; }
-function startMove() { bowlStage = 'move'; meterOn = true; moveT0 = now; $('move').classList.remove('hide'); hint(isTouch ? 'TAP to lock the movement' : 'SPACE to lock the movement'); }
+function startMove() { buildFan(bowlerP().style === 'spin'); bowlStage = 'move'; meterOn = true; moveT0 = now; $('move').classList.remove('hide'); hint(isTouch ? 'TAP to lock the movement' : 'SPACE to lock the movement'); }
 function lockMove() { moveSlot = moveIdx() - 2; $('move').classList.add('hide'); bowlStage = 'speed'; startMeter(); }
 function bowlTap() { if (bowlStage === 'move') lockMove(); else if (bowlStage === 'speed') lockMeter(); }
 function startMeter() { meterOn = true; meterT0 = now; $('meter').classList.remove('hide'); hint(isTouch ? 'TAP to bowl · stop before the red!' : 'SPACE to bowl · stop before the red!'); }
@@ -191,12 +214,15 @@ function humanBowl(target, speed = 0.6) {
     label = against ? ({ OB: 'DOOSRA', LB: 'GOOGLY', SLA: 'ARM BALL', LWS: "WRONG'UN" })[b.spin || 'OB'] : lvl === 2 ? 'BIG TURN' : lvl === 1 ? 'TURN' : 'STRAIGHTER ONE';
   } else {
     kind = zone === 'YORKER' ? 'yorker' : zone === 'BOUNCER' ? 'bouncer' : speed < 0.3 ? 'slower' : b.style === 'pace' ? 'pace' : 'medium';
-    sw = dirW * (lvl === 2 ? 1 : lvl === 1 ? 0.5 : 0);
-    turn = 'swing';
-    label = (kind === 'slower' ? 'SLOWER · ' : '') + (lvl === 2 ? 'BIG SWING' : lvl === 1 ? 'SWING' : 'SEAM UP');
+    const toLeg = dirW * SIM.hand(striker()) < 0;     // moving into the batter's legs
+    if (lvl === 2) { turn = dirW * 0.38; label = toLeg ? 'OFF CUTTER' : 'LEG CUTTER'; }       // cutters grip off the pitch
+    else { sw = dirW * (lvl === 1 ? 0.6 : 0); turn = 'swing'; label = lvl === 1 ? (toLeg ? 'IN-SWING' : 'OUT-SWING') : 'SEAM UP'; }
+    if (kind === 'slower') label = 'SLOWER · ' + label;
   }
   const d = SIM.makeDelivery(kind, target, b, mixedPair() * (lvl === 2 ? 1.3 : 1), speed, sw, bowlAround, turn);
   d.label = label; moveSlot = 0;
+  // cutters and big-turners come out slower and loopier
+  if (lvl === 2) { const k = spin ? 1.07 : 1.12; d.T *= k; d.t1 *= k; d.kmh = Math.round(d.kmh / k); d.win *= 0.92; if (spin) d.extraZ += 0.3; }
   if (room) room.send('bowl', { D: d, bowler: cur().curBowler, homes: cur().homes, over: cur().over, ball: cur().balls });
   startDelivery(d);
 }
