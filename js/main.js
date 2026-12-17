@@ -718,7 +718,7 @@ function drawMini() {
   g.clearRect(0, 0, W, W);
   g.fillStyle = '#3fae4b'; g.beginPath(); g.arc(c, c, SIM.R * s, 0, 7); g.fill();
   g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.stroke();
-  g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(c, c, SIM.RING * s, 0, 7); g.stroke(); g.setLineDash([]);
+  g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); SIM.ringPath(64).forEach((p, i) => { const x = c - p.x * s, y = c - p.y * s; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
   g.fillStyle = '#e3cf96'; g.fillRect(c - 1.6 * s, c - 11 * s, 3.2 * s, 22 * s);
   const fcol = hexCol(bowlTeam().col[0]), bcol = hexCol(batTeam().col[0]);
   fielders.forEach(f => { const [x, y] = P(f); g.fillStyle = fcol; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke(); });
@@ -993,7 +993,7 @@ function drawField() {
   g.clearRect(0, 0, W, W);
   g.fillStyle = '#45bd52'; g.beginPath(); g.arc(c, c, SIM.R * s, 0, 7); g.fill();
   g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
-  g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(c, c, SIM.RING * s, 0, 7); g.stroke(); g.setLineDash([]);
+  g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); SIM.ringPath(64).forEach((p, i) => { const x = c - p.x * s, y = c - p.y * s; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
   g.fillStyle = '#e3cf96'; g.fillRect(c - 1.5 * s, c - 11 * s, 3 * s, 22 * s);
   const dot = (o, col, r, label) => { const [x, y] = feToScreen(cv, o); g.fillStyle = col; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); if (label) { g.font = '800 11px Nunito, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(label, x, y - r - 4); g.fillStyle = '#fff'; g.fillText(label, x, y - r - 4); } };
   dot({ x: SIM.BAT_OFFSET * fe.h, y: SIM.BAT.y }, '#1fbf5f', 7);
@@ -1016,7 +1016,7 @@ function drawField() {
     if (!fe || fe.drag < 0) return; const [px, py] = pos(e); let p = feToWorld(cv, px, py);
     const r = Math.hypot(p.x, p.y); if (r > SIM.R - 3) { p.x *= (SIM.R - 3) / r; p.y *= (SIM.R - 3) / r; }
     if (Math.abs(p.x) < 2.2 && Math.abs(p.y) < 12) p.x = p.x < 0 ? -2.2 : 2.2;   // keep off the pitch
-    fe.homes[fe.drag] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2), deep: Math.hypot(p.x, p.y) > SIM.RING };
+    fe.homes[fe.drag] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2), deep: SIM.isOutside(p) };
     $('fieldMsg').textContent = feRuleCheck(fe.homes).ok ? '' : 'Too many outside the ring!';
     drawField();
   });

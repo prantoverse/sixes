@@ -1,7 +1,19 @@
 // Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
 import { fx } from './data.js';
 
-export const R = 50, RING = 25, G = 9.81;
+export const R = 38, RING = 17, G = 9.81;   // small 6-a-side ground; RING = inner-circle radius around each set of stumps
+// the inner ring is a 'stadium' shape: semicircles round each end's stumps joined by straight lines
+const RING_HALF = 10;
+export const ringDist = o => Math.hypot(o.x, Math.max(0, Math.abs(o.y) - RING_HALF));
+export function ringPath(n = 128) {   // points around the ring, in order
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    pts.push({ x: c * RING, y: s * RING + (s >= 0 ? RING_HALF : -RING_HALF) });
+  }
+  pts.push({ ...pts[0] });   // close the straight on the +x side
+  return pts;
+}
 // striker's feet: just outside leg stump (leg side = -x for a right-hander); bat grounds near middle stump
 export const BAT_OFFSET = -0.5;
 export const STANCE_Y = 0.45;   // feet sit behind the popping crease, back foot near the stumps
@@ -21,21 +33,21 @@ function rayToBoundary(theta, margin) {
   const b = px * dx + py * dy, c = px * px + py * py - r * r;
   return -b + Math.sqrt(b * b - c);
 }
-const INNER = [[22, 18], [-22, 18], [62, 19], [-62, 19], [98, 18], [-98, 18], [-150, 13], [150, 13]];
+const INNER = [[22, 14], [-22, 14], [62, 14], [-62, 14], [98, 13], [-98, 13], [-150, 10], [150, 10]];
 const DEEP = [12, -12, 40, -40, 70, -70, 105, -105, 150, -150];
 // hist: 12 bins of where the batter has hit (-120..120 deg), used to place the deep fielders
 // ---------- field presets + naming (canonical = right-handed batter) ----------
 export const maxOutside = over => over < PP_OVERS ? 2 : 3;
-export const isOutside = o => Math.hypot(o.x, o.y) > RING;
+export const isOutside = o => ringDist(o) > RING;
 const polar = (a, d) => ({ x: +(Math.sin(a * DEG) * d).toFixed(2), y: +(BAT.y - Math.cos(a * DEG) * d).toFixed(2) });
 const deepAt = a => { const d = rayToBoundary(a * DEG, 5); return { ...polar(a, d), deep: true }; };
 const inAt = (a, d) => ({ ...polar(a, d), deep: false });
 export const FIELD_PRESETS = {
-  attack:   o => [inAt(150, 11), inAt(118, 13), inAt(55, 18), inAt(-35, 17)],
-  balanced: o => [deepAt(42), deepAt(-42), inAt(18, 18), inAt(-75, 19)],
-  defend:   o => maxOutside(o) > 2 ? [deepAt(50), deepAt(-50), deepAt(-8), inAt(20, 18)] : [deepAt(48), deepAt(-48), inAt(-18, 18), inAt(70, 19)],
-  offside:  o => maxOutside(o) > 2 ? [deepAt(55), deepAt(15), deepAt(100), inAt(-40, 18)] : [deepAt(55), deepAt(100), inAt(25, 18), inAt(-45, 18)],
-  legside:  o => maxOutside(o) > 2 ? [deepAt(-55), deepAt(-15), deepAt(-100), inAt(40, 18)] : [deepAt(-55), deepAt(-100), inAt(-25, 18), inAt(45, 18)]
+  attack:   o => [inAt(150, 9), inAt(118, 10), inAt(55, 13), inAt(-35, 13)],
+  balanced: o => [deepAt(42), deepAt(-42), inAt(18, 14), inAt(-75, 13)],
+  defend:   o => maxOutside(o) > 2 ? [deepAt(50), deepAt(-50), deepAt(-8), inAt(20, 14)] : [deepAt(48), deepAt(-48), inAt(-18, 14), inAt(70, 13)],
+  offside:  o => maxOutside(o) > 2 ? [deepAt(55), deepAt(15), deepAt(100), inAt(-40, 13)] : [deepAt(55), deepAt(100), inAt(25, 14), inAt(-45, 13)],
+  legside:  o => maxOutside(o) > 2 ? [deepAt(-55), deepAt(-15), deepAt(-100), inAt(40, 13)] : [deepAt(-55), deepAt(-100), inAt(-25, 14), inAt(45, 13)]
 };
 export function posName(o) {
   const a = Math.atan2(o.x, BAT.y - o.y) / DEG, deep = isOutside(o), off = a >= 0, b = Math.abs(a);
@@ -63,7 +75,7 @@ export function makeField(over, hist) {
     out.push({ a, x: Math.sin(a * DEG) * d, y: BAT.y - Math.cos(a * DEG) * d, deep: false });
   }
   const maxOut = over < PP_OVERS ? 2 : 3; let outside = 0;
-  for (const o of out) if (Math.hypot(o.x, o.y) > RING && ++outside > maxOut) { const k = (RING - 3) / Math.hypot(o.x, o.y); o.x *= k; o.y *= k; o.deep = false; }
+  for (const o of out) if (isOutside(o) && ++outside > maxOut) { const cy = clamp(o.y, -RING_HALF, RING_HALF), d = ringDist(o), k = (RING - 3) / d; o.x *= k; o.y = cy + (o.y - cy) * k; o.deep = false; }
   return out.map(o => ({ x: +o.x.toFixed(2), y: +o.y.toFixed(2), deep: o.deep }));
 }
 
@@ -192,7 +204,7 @@ export function shotVelocity(tier, dt, aim, D, batter) {
     if (D.kind === 'yorker' && aim.loft > 0.4) p *= 0.8;
     if (D.kind === 'bouncer' && aim.loft < 0.4) { elev = rand(55, 72) * DEG; v = rand(13, 17); }
     else if (aim.loft < 0.4) { elev = (rand(2, 6) + (tier === 'ok' ? 9 : 0)) * DEG; v = 15 + 15 * p; }
-    else { elev = (18 + 30 * aim.loft + (tier === 'ok' ? 18 : 0)) * DEG; v = 10 + 24 * p; big = tier === 'perfect'; }
+    else { elev = (18 + 30 * aim.loft + (tier === 'ok' ? 12 : 0)) * DEG; v = tier === 'ok' ? 9 + 21 * p : 10 + 22 * p; big = tier === 'perfect'; }
   }
   return { v: { x: v * Math.cos(elev) * Math.sin(theta), y: -v * Math.cos(elev) * Math.cos(theta), z: v * Math.sin(elev) }, big };
 }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp } from './sim.js';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js';
 import { Player } from './players.js';
 
 // sim (x, y, z-up) -> three (x, z, y)
@@ -84,7 +84,7 @@ function buildStadium() {
   const pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 24), new THREE.MeshStandardMaterial({ map: pitchTex, roughness: 1 }));
   pitch.rotation.x = -Math.PI / 2; pitch.position.y = 0.01; pitch.receiveShadow = true; scene.add(pitch);
   // ring (dashed)
-  const pts = []; for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; pts.push(V(Math.cos(a) * RING, Math.sin(a) * RING, 0.03)); }
+  const pts = ringPath(128).map(p => V(p.x, p.y, 0.03));
   const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 1.2, transparent: true, opacity: 0.8 }));
   ring.computeLineDistances(); scene.add(ring);
   // rope
