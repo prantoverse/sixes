@@ -166,35 +166,46 @@ let bowlSwing = 0, meterOn = false, meterT0 = 0, kbTarget = null, bowlAround = f
 // which side of the stumps the bowler runs in (+x or -x); non-striker stands on the other side
 const runSide = () => { const rx = D && state !== 'await_bowl' && state !== 'overstart' ? D.rx : SIM.releaseX(bowlerP() ? bowlerP().arm : 'R', localBowls() ? bowlAround : false); return Math.sign(rx) || 1; };
 function meterVal() { const x = ((now - meterT0) / 1.15) % 2; return x < 1 ? x : 2 - x; }
+// bowling flow: aim (drag/arrows) -> movement gauge (tap) -> speed meter (tap) -> bowl
+let bowlStage = 'aim', moveT0 = 0, moveSlot = 0;
+const MOVE_N = 5, MOVE_DWELL = 0.17;            // slots: 0 ⇇ heavy left · 1 ← · 2 • · 3 → · 4 ⇉ heavy right (screen directions)
+function moveIdx() { const k = Math.floor((now - moveT0) / MOVE_DWELL) % (2 * MOVE_N - 2); return k < MOVE_N ? k : 2 * MOVE_N - 2 - k; }
+function startMove() { bowlStage = 'move'; meterOn = true; moveT0 = now; $('move').classList.remove('hide'); hint(isTouch ? 'TAP to lock the movement' : 'SPACE to lock the movement'); }
+function lockMove() { moveSlot = moveIdx() - 2; $('move').classList.add('hide'); bowlStage = 'speed'; startMeter(); }
+function bowlTap() { if (bowlStage === 'move') lockMove(); else if (bowlStage === 'speed') lockMeter(); }
 function startMeter() { meterOn = true; meterT0 = now; $('meter').classList.remove('hide'); hint(isTouch ? 'TAP to bowl · stop before the red!' : 'SPACE to bowl · stop before the red!'); }
-function lockMeter() { const sp = meterVal(); meterOn = false; $('meter').classList.add('hide'); const t = bowlTarget || kbTarget; bowlTarget = null; humanBowl(t, sp); }
+function lockMeter() { const sp = meterVal(); meterOn = false; bowlStage = 'aim'; $('meter').classList.add('hide'); const t = bowlTarget || kbTarget; bowlTarget = null; humanBowl(t, sp); }
+function lengthZone(t, spin) {
+  const bd = BAT.y - t.y;
+  return bd < 1.3 ? 'YORKER' : bd < 3.2 ? 'FULL' : bd < 6.5 ? 'GOOD LENGTH' : bd < 9.5 ? 'SHORT' : spin ? 'LONG HOP' : 'BOUNCER';
+}
 function humanBowl(target, speed = 0.6) {
   profile.bowledBalls = (profile.bowledBalls || 0) + 1; if (profile.bowledBalls <= 3) saveProfile(profile);
-  const kind = bowlKind || SIM.kindsFor(bowlerP())[0][0];
-  const sw = bowlSwing * SIM.hand(striker());   // out-swing moves away from the batter (to his off side)
-  const d = SIM.makeDelivery(kind, target, bowlerP(), mixedPair(), speed, sw, bowlAround);
+  const b = bowlerP(), spin = b.style === 'spin', lvl = Math.abs(moveSlot), dirW = -Math.sign(moveSlot);   // screen-left = +x
+  const zone = lengthZone(target, spin), stock = { OB: -1, LB: 1, SLA: 1, LWS: -1 }[b.spin || 'OB'];
+  let kind, sw = 0, turn = null, label = '';
+  if (spin) {
+    turn = dirW * (lvl === 2 ? 0.45 : lvl === 1 ? 0.25 : 0.04);
+    const against = lvl > 0 && Math.sign(turn) !== stock;
+    kind = against ? 'googly' : speed < 0.25 ? 'flight' : ({ OB: 'offbreak', LB: 'legbreak', SLA: 'sla', LWS: 'chinaman' })[b.spin || 'OB'];
+    label = against ? ({ OB: 'DOOSRA', LB: 'GOOGLY', SLA: 'ARM BALL', LWS: "WRONG'UN" })[b.spin || 'OB'] : lvl === 2 ? 'BIG TURN' : lvl === 1 ? 'TURN' : 'STRAIGHTER ONE';
+  } else {
+    kind = zone === 'YORKER' ? 'yorker' : zone === 'BOUNCER' ? 'bouncer' : speed < 0.3 ? 'slower' : b.style === 'pace' ? 'pace' : 'medium';
+    sw = dirW * (lvl === 2 ? 1 : lvl === 1 ? 0.5 : 0);
+    turn = 'swing';
+    label = (kind === 'slower' ? 'SLOWER · ' : '') + (lvl === 2 ? 'BIG SWING' : lvl === 1 ? 'SWING' : 'SEAM UP');
+  }
+  const d = SIM.makeDelivery(kind, target, b, mixedPair() * (lvl === 2 ? 1.3 : 1), speed, sw, bowlAround, turn);
+  d.label = label; moveSlot = 0;
   if (room) room.send('bowl', { D: d, bowler: cur().curBowler, homes: cur().homes, over: cur().over, ball: cur().balls });
   startDelivery(d);
 }
 function showBowlUI() {
-  meterOn = false; $('meter').classList.add('hide');
-  const kinds = SIM.kindsFor(bowlerP()), canSwing = bowlerP().style !== 'spin';
-  if (!kinds.some(k => k[0] === bowlKind)) bowlKind = kinds[0][0];
-  if (!canSwing) bowlSwing = 0;
-  const ki = kinds.findIndex(k => k[0] === bowlKind);
-  $('kName').textContent = kinds[ki][1];
-  const cycle = d => e => { e.stopPropagation(); bowlKind = kinds[(ki + d + kinds.length) % kinds.length][0]; showBowlUI(); };
-  $('kPrev').onclick = cycle(-1); $('kNext').onclick = cycle(1); $('kName').onclick = cycle(1);
-  $('swBtn').style.display = canSwing ? '' : 'none';
-  $('swBtn').textContent = bowlSwing < 0 ? '↩ IN' : bowlSwing > 0 ? 'OUT ↪' : 'NO SWING';
-  $('swBtn').classList.toggle('on', bowlSwing !== 0);
-  $('swBtn').onclick = e => { e.stopPropagation(); bowlSwing = bowlSwing === 0 ? -1 : bowlSwing < 0 ? 1 : 0; showBowlUI(); };
-  $('sideBtn').textContent = bowlAround ? 'AROUND' : 'OVER';
-  $('sideBtn').title = (bowlAround ? 'Around' : 'Over') + ' the wicket';
+  meterOn = false; bowlStage = 'aim'; $('meter').classList.add('hide'); $('move').classList.add('hide');
+  $('sideBtn').textContent = bowlAround ? 'AROUND THE WICKET' : 'OVER THE WICKET';
   $('sideBtn').onclick = e => { e.stopPropagation(); bowlAround = !bowlAround; showBowlUI(); };
-  // instructions only for the first couple of balls you bowl
   const tip = (profile.bowledBalls || 0) < 3;
-  $('bh').textContent = tip ? (isTouch ? 'Drag the target on the pitch · let go · tap to stop the meter' : '←→↑↓ aim · 1-4 delivery · Q/E swing · R over/around · SPACE meter · F field') : '';
+  $('bh').textContent = tip ? (isTouch ? 'Drag the target: length picks the ball (yorker · bouncer…) · let go · tap the swing · tap the speed' : '←→↑↓ aim · SPACE: movement → speed · R over/around · F field') : '';
   if (!kbTarget) kbTarget = { x: 0.15 * SIM.hand(striker()), y: BAT.y - 5 };
   $('bowlbar').classList.remove('hide');
 }
@@ -239,7 +250,7 @@ cv.addEventListener('pointerdown', e => {
   if (localBats() && (state === 'await_bowl' || state === 'runup' || state === 'delivery' || state === 'overstart') && !swung) {
     ptr = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, mode: 'bat' };
   } else if (localBowls() && state === 'await_bowl') {
-    if (meterOn) { lockMeter(); return; }
+    if (meterOn) { bowlTap(); return; }
     ptr = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, mode: 'bowl' };
     bowlTarget = clampTarget(screenToGround(e.clientX, e.clientY));
   } else return;
@@ -252,7 +263,7 @@ cv.addEventListener('pointermove', e => {
 cv.addEventListener('pointerup', () => {
   if (!ptr) return; const p = ptr; ptr = null;
   if (p.mode === 'bat') { if (state === 'delivery' && !swung) humanSwing(aimFrom(p)); }
-  else if (p.mode === 'bowl' && state === 'await_bowl' && bowlTarget) { kbTarget = bowlTarget; startMeter(); }
+  else if (p.mode === 'bowl' && state === 'await_bowl' && bowlTarget) { kbTarget = bowlTarget; startMove(); }
 });
 cv.addEventListener('pointercancel', () => { ptr = null; bowlTarget = null; });
 // ---- keyboard ----
@@ -280,10 +291,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (localBowls() && state === 'await_bowl') {
-    const kinds = SIM.kindsFor(bowlerP());
-    if (/^Digit[1-4]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (kinds[i]) { bowlKind = kinds[i][0]; showBowlUI(); } }
-    if (e.code === 'KeyQ' || e.code === 'KeyE') { const v = e.code === 'KeyQ' ? -1 : 1; bowlSwing = bowlSwing === v ? 0 : v; if (bowlerP().style !== 'spin') showBowlUI(); }
-    if (e.code === 'Space') { if (meterOn) lockMeter(); else startMeter(); }
+    if (e.code === 'Space') { if (meterOn) bowlTap(); else startMove(); }
     if (e.code === 'KeyR') { bowlAround = !bowlAround; showBowlUI(); }
   }
 });
@@ -417,7 +425,9 @@ const pop = (en, bn) => Math.random() < 0.45 ? pick(bn) : pick(en);
 function update(dt) {
   st += dt;
   kbMoveTarget(dt);
-  if (meterOn) $('needle').style.left = (meterVal() * 100) + '%';
+  if (meterOn && bowlStage === 'speed') $('needle').style.left = (meterVal() * 100) + '%';
+  if (bowlStage === 'move') { const k = moveIdx(); document.querySelectorAll('#move .mv').forEach((el, i) => el.classList.toggle('on', i === k)); }
+  lengthLabel();
   const I = M && cur();
   switch (state) {
     case 'overstart':
@@ -655,7 +665,13 @@ function frame(tReal) {
 requestAnimationFrame(t => { lastReal = t; frame(t); });
 
 // ================= HUD / FX =================
-function showSpeed(d) { const el = $('speed'); el.textContent = d.kmh + ' km/h' + (d.swing ? (d.swing * SIM.hand(striker()) > 0 ? ' · OUT-SWING' : ' · IN-SWING') : ''); el.classList.add('on'); clearTimeout(showSpeed.t); showSpeed.t = setTimeout(() => el.classList.remove('on'), 2200); }
+function lengthLabel() {
+  const el = $('lenTag'), t = M && localBowls() && state === 'await_bowl' && (bowlTarget || kbTarget);
+  if (!t) { el.style.opacity = 0; return; }
+  const [x, y] = worldToScreen(t.x, t.y, 0.9); el.textContent = lengthZone(t, bowlerP().style === 'spin');
+  el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.opacity = 1;
+}
+function showSpeed(d) { const el = $('speed'); el.textContent = d.kmh + ' km/h' + (d.label ? ' · ' + d.label : d.swing ? (d.swing * SIM.hand(striker()) > 0 ? ' · OUT-SWING' : ' · IN-SWING') : ''); el.classList.add('on'); clearTimeout(showSpeed.t); showSpeed.t = setTimeout(() => el.classList.remove('on'), 2200); }
 function ticker(s) { $('ticker').textContent = s; }
 function hint(s) { $('hint').textContent = s || ''; }
 let fx_ = [];

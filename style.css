@@ -137,7 +137,7 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 #mute,#quit{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 10px);background:rgba(16,26,74,.85);border:2px solid #e8eef8;border-radius:8px;color:#fff;font-size:15px;width:36px;height:32px;z-index:4}
 #mute{right:52px}
 #bowlbar{bottom:calc(env(safe-area-inset-bottom) + 76px)!important}
-#hint{bottom:calc(env(safe-area-inset-bottom) + 140px)!important}
+#hint{bottom:calc(env(safe-area-inset-bottom) + 196px)!important}
 @media (max-width:600px){#sbBot{max-width:calc(100vw - 128px);left:calc(50% - 50px)}#sbBot .cell{padding:3px 7px 3px 5px;gap:4px}#sbBot .nm{font-size:13px}#sbBot .fig{font-size:13px}#sbBot .av{width:20px;height:20px;font-size:10px}#sbBot #b2{display:none}#miniWrap{width:84px;height:84px}#ticker{padding:3px 96px 3px 10px;text-align:left}}
 #assistBtn{position:fixed;right:94px;top:calc(env(safe-area-inset-top) + 10px);background:rgba(16,26,74,.85);border:2px solid #e8eef8;border-radius:8px;color:#fff;font-size:15px;width:36px;height:32px;z-index:4}
 #assistBtn.off{opacity:.45;filter:grayscale(1)}
@@ -163,3 +163,9 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 #kName{min-width:118px;color:#ffe14a;font-size:18px;border-left:1px solid rgba(255,255,255,.25);border-right:1px solid rgba(255,255,255,.25)}
 .dbtn{background:rgba(16,26,74,.9);border:2px solid #e8eef8;border-radius:10px;color:#fff;font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:1px;padding:8px 10px;box-shadow:0 3px 8px rgba(0,0,0,.45)}
 .dbtn.on{background:#6ee7ff;color:#101a4a}
+#move{display:flex;gap:4px;pointer-events:none;background:linear-gradient(180deg,#24399a,#101a4a);border:2px solid #e8eef8;border-radius:12px;padding:4px;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+#move .mv{width:52px;height:36px;display:grid;place-items:center;font:800 24px 'Barlow Condensed',sans-serif;color:rgba(255,255,255,.45);border-radius:8px;transition:background .05s}
+#move .mv:nth-child(1),#move .mv:nth-child(5){color:rgba(255,120,120,.6)}
+#move .mv.on{background:#ffe14a;color:#101a4a;transform:scale(1.08)}
+#move .mv:nth-child(1).on,#move .mv:nth-child(5).on{background:#ff6b4a;color:#fff}
+#lenTag{position:fixed;transform:translate(-50%,-100%);font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:#fff;background:rgba(16,26,74,.85);border:2px solid #ffe14a;border-radius:6px;padding:1px 7px;pointer-events:none;z-index:2;opacity:0;white-space:nowrap}

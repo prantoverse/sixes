@@ -96,11 +96,13 @@ const STOCK_TURN = { OB: -1, LB: 1, SLA: 1, LWS: -1 };
 // speed 0..1 from the meter (>0.92 = overstep no-ball); swing in metres of lateral movement (+ = towards +x)
 // around = bowling around the wicket (arm further from the stumps, wider angle in)
 export const releaseX = (arm, around) => (arm === 'L' ? -1 : 1) * (around ? -0.78 : 0.5);
-export function makeDelivery(kind, target, bowler, scatterMul = 1, speed = 0.6, swing = 0, around = false) {
+// turnOverride (m, world x): spin amount picked by the bowler. Movement now drifts the ball off the aimed line,
+// so an unplanned heavy swing/turn can end up a wide.
+export function makeDelivery(kind, target, bowler, scatterMul = 1, speed = 0.6, swing = 0, around = false, turnOverride = null) {
   const sp = clamp(speed, 0, 1);
   const pm = fx.paceMul(bowler), sc = fx.scatter(bowler) * scatterMul * lerp(0.8, 1.4, sp), tm = fx.turnMul(bowler);
   const stock = STOCK_TURN[bowler.spin || 'OB'];
-  const d = { kind, rx: releaseX(bowler.arm, around), around: !!around, rz: 2.15, turn: 0, extraZ: 0.3, win: 1, leftArm: bowler.arm === 'L' };
+  const d = { kind, manualSwing: turnOverride === 'swing', rx: releaseX(bowler.arm, around), around: !!around, rz: 2.15, turn: 0, extraZ: 0.3, win: 1, leftArm: bowler.arm === 'L' };
   let T = 1;
   switch (kind) {
     case 'pace': T = rand(0.92, 1.0) * pm; d.win = 0.88; break;
@@ -115,13 +117,16 @@ export function makeDelivery(kind, target, bowler, scatterMul = 1, speed = 0.6, 
     case 'arm': T = rand(1.08, 1.15); d.extraZ = 0.6; d.win = 0.85; break;
   }
   const isSpin = bowler.style === 'spin';
+  if (turnOverride === 'swing') turnOverride = null;
+  if (turnOverride != null) d.turn = turnOverride * tm;
   d.T = T * lerp(1.12, 0.9, sp);
   d.speed = sp; d.noBall = sp > 0.92;
   d.kmh = Math.round(isSpin ? 74 + sp * 22 : bowler.style === 'pace' ? 122 + sp * 30 + (bowler.s.BWL - 70) * 0.5 : 104 + sp * 22);
   if (kind === 'slower') d.kmh = Math.round(d.kmh * 0.78);
   d.swing = isSpin ? 0 : clamp(swing, -1, 1) * 0.45 * fx.turnMul(bowler);
   if (d.swing) d.win *= 0.94;
-  const line = clamp(target.x + rand(-sc, sc), -1.6, 1.6);          // where it will pass the batter
+  const drift = (turnOverride != null || d.manualSwing) ? (d.turn + d.swing) * 0.75 : 0;
+  const line = clamp(target.x + rand(-sc, sc) + drift, -1.9, 1.9);          // where it will pass the batter
   const bounceDist = clamp(BAT.y - (target.y + rand(-sc, sc) * 2), 0.4, 12);
   d.by = BAT.y - bounceDist;
   // straight path from the hand to (line - turn); the spin then takes it onto the line after pitching.
