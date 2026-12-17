@@ -157,3 +157,9 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 .fx .sl{position:relative;z-index:2;margin:18px auto 0;display:inline-block;max-width:min(86vw,520px);white-space:normal;background:#fff;color:#111;border:3px solid #111;border-radius:16px;padding:6px 14px;font:800 15px 'Nunito',sans-serif;box-shadow:4px 4px 0 #111;transform:rotate(-2deg)}
 .fx .sl::before{content:'';position:absolute;top:-12px;left:28px;border:8px solid transparent;border-bottom-color:#111}
 .pc.mini .bo{font-family:Bangers,Impact,sans-serif;font-size:20px;opacity:.75}
+#dock{display:flex;gap:8px;align-items:center;pointer-events:auto;font-family:'Barlow Condensed',Impact,sans-serif}
+.kpick{display:flex;align-items:stretch;background:linear-gradient(180deg,#24399a,#101a4a);border:2px solid #e8eef8;border-radius:10px;overflow:hidden;box-shadow:0 3px 8px rgba(0,0,0,.45)}
+.kpick button{background:none;border:0;color:#fff;font:800 16px 'Barlow Condensed',sans-serif;letter-spacing:1px;padding:7px 10px}
+#kName{min-width:118px;color:#ffe14a;font-size:18px;border-left:1px solid rgba(255,255,255,.25);border-right:1px solid rgba(255,255,255,.25)}
+.dbtn{background:rgba(16,26,74,.9);border:2px solid #e8eef8;border-radius:10px;color:#fff;font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:1px;padding:8px 10px;box-shadow:0 3px 8px rgba(0,0,0,.45)}
+.dbtn.on{background:#6ee7ff;color:#101a4a}

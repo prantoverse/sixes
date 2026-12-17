@@ -169,6 +169,7 @@ function meterVal() { const x = ((now - meterT0) / 1.15) % 2; return x < 1 ? x :
 function startMeter() { meterOn = true; meterT0 = now; $('meter').classList.remove('hide'); hint(isTouch ? 'TAP to bowl · stop before the red!' : 'SPACE to bowl · stop before the red!'); }
 function lockMeter() { const sp = meterVal(); meterOn = false; $('meter').classList.add('hide'); const t = bowlTarget || kbTarget; bowlTarget = null; humanBowl(t, sp); }
 function humanBowl(target, speed = 0.6) {
+  profile.bowledBalls = (profile.bowledBalls || 0) + 1; if (profile.bowledBalls <= 3) saveProfile(profile);
   const kind = bowlKind || SIM.kindsFor(bowlerP())[0][0];
   const sw = bowlSwing * SIM.hand(striker());   // out-swing moves away from the batter (to his off side)
   const d = SIM.makeDelivery(kind, target, bowlerP(), mixedPair(), speed, sw, bowlAround);
@@ -177,17 +178,23 @@ function humanBowl(target, speed = 0.6) {
 }
 function showBowlUI() {
   meterOn = false; $('meter').classList.add('hide');
-  const kinds = SIM.kindsFor(bowlerP());
+  const kinds = SIM.kindsFor(bowlerP()), canSwing = bowlerP().style !== 'spin';
   if (!kinds.some(k => k[0] === bowlKind)) bowlKind = kinds[0][0];
-  $('kinds').innerHTML = kinds.map(([k, l]) => '<button data-k="' + k + '" class="' + (k === bowlKind ? 'on' : '') + '">' + l + '</button>').join('');
-  $('kinds').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bowlKind = b.dataset.k; showBowlUI(); });
-  const canSwing = bowlerP().style !== 'spin';
-  $('swings').innerHTML = canSwing ? [[-1, '↩ IN-SWING'], [0, 'NO SWING'], [1, 'OUT-SWING ↪']].map(([v, l]) => '<button data-s="' + v + '" class="' + (v === bowlSwing ? 'on' : '') + '">' + l + '</button>').join('') : '';
   if (!canSwing) bowlSwing = 0;
-  $('sideSel').innerHTML = [[false, 'OVER THE WICKET'], [true, 'AROUND THE WICKET']].map(([v, l]) => '<button data-a="' + v + '" class="' + (v === bowlAround ? 'on' : '') + '">' + l + '</button>').join('');
-  $('sideSel').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bowlAround = b.dataset.a === 'true'; showBowlUI(); });
-  $('swings').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bowlSwing = +b.dataset.s; showBowlUI(); });
-  $('bh').textContent = isTouch ? 'Drag the target on the pitch · let go · tap to stop the meter' : '←→↑↓/WASD aim · 1-4 delivery · Q/E swing · SPACE meter · F field · R over/around';
+  const ki = kinds.findIndex(k => k[0] === bowlKind);
+  $('kName').textContent = kinds[ki][1];
+  const cycle = d => e => { e.stopPropagation(); bowlKind = kinds[(ki + d + kinds.length) % kinds.length][0]; showBowlUI(); };
+  $('kPrev').onclick = cycle(-1); $('kNext').onclick = cycle(1); $('kName').onclick = cycle(1);
+  $('swBtn').style.display = canSwing ? '' : 'none';
+  $('swBtn').textContent = bowlSwing < 0 ? '↩ IN' : bowlSwing > 0 ? 'OUT ↪' : 'NO SWING';
+  $('swBtn').classList.toggle('on', bowlSwing !== 0);
+  $('swBtn').onclick = e => { e.stopPropagation(); bowlSwing = bowlSwing === 0 ? -1 : bowlSwing < 0 ? 1 : 0; showBowlUI(); };
+  $('sideBtn').textContent = bowlAround ? 'AROUND' : 'OVER';
+  $('sideBtn').title = (bowlAround ? 'Around' : 'Over') + ' the wicket';
+  $('sideBtn').onclick = e => { e.stopPropagation(); bowlAround = !bowlAround; showBowlUI(); };
+  // instructions only for the first couple of balls you bowl
+  const tip = (profile.bowledBalls || 0) < 3;
+  $('bh').textContent = tip ? (isTouch ? 'Drag the target on the pitch · let go · tap to stop the meter' : '←→↑↓ aim · 1-4 delivery · Q/E swing · R over/around · SPACE meter · F field') : '';
   if (!kbTarget) kbTarget = { x: 0.15 * SIM.hand(striker()), y: BAT.y - 5 };
   $('bowlbar').classList.remove('hide');
 }
