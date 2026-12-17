@@ -215,8 +215,9 @@ const tmpP = new THREE.Vector3(), tmpL = new THREE.Vector3();
 function camTargets(view, t) {
   const portrait = W / H < 0.75;
   switch (view.cam) {
-    case 'bat': tmpP.copy(V(0.4, -36, 5.2)); tmpL.copy(V(0.1, 9.4, 1.0)); return portrait ? 10.5 : 12;
-    case 'bowl': tmpP.copy(V(0.4, -38, 6.2)); tmpL.copy(V(0, 4.5, 0.6)); return portrait ? 16 : 15;
+    // broadcast: long lens, high behind the bowler, looking down the pitch
+    case 'bat': tmpP.copy(V(0.1, -34, 10.5)); tmpL.copy(V(0, 5.5, 0.4)); return portrait ? 25 : 16;
+    case 'bowl': tmpP.copy(V(0.1, -36, 11)); tmpL.copy(V(0, 3.5, 0.3)); return portrait ? 28 : 18;
     case 'field': tmpP.copy(V(0, -62, 52)); tmpL.copy(V(0, 4, 0)); return portrait ? 62 : 44;
     case 'chase': {
       const b = view.chase.ball, d = view.chase.dir, far = Math.hypot(b.x - BAT.x, b.y - BAT.y);

@@ -125,7 +125,9 @@ function placeFielders(I) {
   const old = fielders, hs = SIM.mirrorHomes(I.homes, SIM.hand(striker()));
   BAT.hand = SIM.hand(striker()); BAT.x = SIM.BAT_OFFSET * BAT.hand;
   fielders = [0, 1, 2, 3].map(j => ({ x: old[j] ? old[j].x : hs[j].x, y: old[j] ? old[j].y : hs[j].y, hx: hs[j].x, hy: hs[j].y, deep: hs[j].deep, role: 'field', pl: ft.players[others[j]], pose: 'idle' }));
-  fielders.push({ x: 0, y: 14.2, hx: 0, hy: 14.2, role: 'keeper', pl: ft.players[k], pose: 'crouch' });
+  // keeper: just off-side of the stumps; up close to spinners, back for pace
+  const kx = 0.35 * SIM.hand(striker()), ky = ft.players[I.curBowler].style === 'spin' ? 12.4 : 14.6;
+  fielders.push({ x: kx, y: ky, hx: kx, hy: ky, role: 'keeper', pl: ft.players[k], pose: 'crouch' });
   const la = ft.players[I.curBowler].arm === 'L';
   fielders.push({ x: la ? -0.7 : 0.7, y: -24, hx: la ? -0.9 : 0.9, hy: -7.5, role: 'bowler', pl: ft.players[I.curBowler], pose: 'idle', leftArm: la });
 }
@@ -136,6 +138,7 @@ function applyHand(announce) {
   const h = SIM.hand(striker()), hs = SIM.mirrorHomes(cur().homes, h);
   BAT.hand = h; BAT.x = SIM.BAT_OFFSET * h;
   for (let j = 0; j < 4; j++) { fielders[j].hx = hs[j].x; fielders[j].hy = hs[j].y; }
+  fielders[4].hx = 0.35 * h;
   if (announce && h !== lastHand) ticker((h < 0 ? 'Left-hander' : 'Right-hander') + ' on strike. Field flips!');
   lastHand = h;
 }
@@ -532,7 +535,7 @@ function buildView(dt) {
   const v = { field: [], bat: [], ball: null, cam: 'menu' };
   if (!M) {
     v.cam = 'menu';
-    v.field = menuFielders; v.bat = [{ x: BAT.x, y: BAT.y, pose: 'stance', e: 0 }, { x: -0.9, y: -10.3, pose: 'idle', face: 0.4 }];
+    v.field = menuFielders; v.bat = [{ x: BAT.x, y: BAT.y + SIM.STANCE_Y, pose: 'stance', e: 0 }, { x: -0.9, y: -10.3, pose: 'idle', face: 0.4 }];
     return v;
   }
   const I = cur();
@@ -557,7 +560,7 @@ function buildView(dt) {
   if (HIT && HIT.kind === 'caught' && state === 'result') pose = 'sad';
   if (stumpsHit && state === 'result') pose = 'sad';
   const sY = prog > 0 ? runY(BAT.y, -10.3) : BAT.y, nY = prog > 0 ? runY(-10.3, BAT.y) : -10.3;
-  v.bat.push({ x: prog > 0 ? 0.9 : BAT.x, y: sY, pose, e, theta: swingAim.theta, loft: swingAim.loft, block: swingAim.block, left: striker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? 0 : Math.PI) : null });
+  v.bat.push({ x: prog > 0 ? 0.9 : BAT.x, y: sY + (prog > 0 ? 0 : SIM.STANCE_Y), pose, e, theta: swingAim.theta, loft: swingAim.loft, block: swingAim.block, left: striker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? 0 : Math.PI) : null });
   const nsx = -runSide() * 1.1;
   v.bat.push({ x: running ? -0.9 : nsx, y: nY, pose: running ? 'run' : 'idle', left: nonStriker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? Math.PI : 0) : 0.4 });
   // ball
@@ -588,6 +591,7 @@ function frame(tReal) {
   if (M && state !== 'end') update(dt);
   if (trailA > 0 && trailA < 1) trailA = Math.max(0, trailA - rdt * 0.6);
   render(buildView(dt), now, rdt);
+  if ((miniT += rdt) > 0.08) { miniT = 0; drawMini(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(t => { lastReal = t; frame(t); });
@@ -619,23 +623,48 @@ function showTiming(tierN, dt) {
   el.style.color = col; el.style.opacity = 1;
   clearTimeout(timingTO); timingTO = setTimeout(() => el.style.opacity = 0, 1300);
 }
+const short = n => (n.split(' ').pop() || n).toUpperCase();
+const initials = n => n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+const hexCol = c => '#' + c.toString(16).padStart(6, '0');
 function updateHUD() {
   if (!M) return;
   const I = cur(), bt = batTeam(), bw = bowlTeam();
-  $('score').textContent = I.runs + '/' + I.wkts;
-  $('overs').textContent = bt.name + ' · ' + Math.floor(I.balls / BPO) + '.' + (I.balls % BPO) + ' / ' + M.overs + ' ov';
+  $('sbTeam').textContent = bt.name.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 3).toUpperCase() || 'YOU';
+  $('score').textContent = I.runs + '-' + I.wkts;
+  $('overs').textContent = Math.floor(I.balls / BPO) + '.' + (I.balls % BPO) + ' (' + M.overs + ')';
   const n = needInfo();
-  $('need').textContent = n ? (n.runs > 0 ? 'Need ' + n.runs + ' off ' + n.balls : '') : (M.mode !== 'smash' ? 'First innings' : '');
-  $('pp').style.display = I.over < PP_OVERS && !I.done ? 'block' : 'none';
-  $('fh').style.display = I.freeHit && !I.done ? 'block' : 'none';
-  const s = I.b[I.striker], ns = I.b[I.non];
-  const lh = p => p.bat === 'L' ? ' <small>(L)</small>' : '';
-  $('batters').innerHTML = '<div class="on">🏏 ' + bt.players[I.striker].name + lh(bt.players[I.striker]) + ' ' + s.runs + ' (' + s.balls + ')</div><div>' + bt.players[I.non].name + lh(bt.players[I.non]) + ' ' + ns.runs + ' (' + ns.balls + ')</div>';
-  if (I.curBowler >= 0) { const f = I.fig[I.curBowler] || { balls: 0, runs: 0, wkts: 0 }; $('bowlerLine').textContent = '⚾ ' + bw.players[I.curBowler].name + ' · ' + bowlTag(bw.players[I.curBowler]) + ' ' + f.wkts + '-' + f.runs + ' (' + Math.floor(f.balls / 6) + '.' + f.balls % 6 + ')'; }
-  else $('bowlerLine').textContent = '';
+  $('need').textContent = n && n.runs > 0 ? 'NEED ' + n.runs + ' OFF ' + n.balls : 'RUN RATE ' + (I.balls ? (I.runs / (I.balls / 6)).toFixed(2) : '0.00');
+  $('pp').style.display = I.over < PP_OVERS && !I.done ? 'inline-block' : 'none';
+  $('fh').style.display = I.freeHit && !I.done ? 'inline-block' : 'none';
+  const bc = hexCol(bt.col[0]), wc = hexCol(bw.col[0]);
+  const batCell = (i, on) => { const p = bt.players[i], b = I.b[i]; return '<div class="av" style="background:' + bc + '">' + initials(p.name) + '</div><span class="nm">' + short(p.name) + '</span>' + (p.bat === 'L' ? '<span class="tag">LHB</span>' : '') + '<span class="fig">' + b.runs + ' <small>(' + b.balls + ')</small></span>'; };
+  $('b1').innerHTML = batCell(I.striker); $('b1').className = 'cell on';
+  $('b2').innerHTML = batCell(I.non); $('b2').className = 'cell';
+  if (I.curBowler >= 0) { const p = bw.players[I.curBowler], f = I.fig[I.curBowler] || { balls: 0, runs: 0, wkts: 0 }; $('bw').innerHTML = '<div class="av" style="background:' + wc + '">' + initials(p.name) + '</div><span class="nm">' + short(p.name) + '</span><span class="tag">' + bowlTag(p) + '</span><span class="fig">' + f.wkts + '-' + f.runs + ' <small>(' + Math.floor(f.balls / 6) + '.' + f.balls % 6 + ')</small></span>'; }
+  else $('bw').innerHTML = '';
   $('balls').innerHTML = I.overBalls.map(b => '<span class="' + (b === 'W' ? 'w' : b === '6' ? 's6' : b === '4' ? 's4' : b === '0' ? 'd' : b[0] === 'W' || b[0] === 'N' ? 'x' : '') + '">' + (b === '0' ? '•' : b) + '</span>').join('');
 }
-
+// ---------- minimap (bottom right): live field, tap to open the full map ----------
+let miniT = 0;
+function drawMini() {
+  if (!M || fielders.length < 6) return;
+  const cv = $('mini'), g = cv.getContext('2d'), W = cv.width, c = W / 2, s = c / (SIM.R + 2);
+  const P = o => [c - o.x * s, c - o.y * s];
+  g.clearRect(0, 0, W, W);
+  g.fillStyle = '#3fae4b'; g.beginPath(); g.arc(c, c, SIM.R * s, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.stroke();
+  g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(c, c, SIM.RING * s, 0, 7); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#e3cf96'; g.fillRect(c - 1.6 * s, c - 11 * s, 3.2 * s, 22 * s);
+  const fcol = hexCol(bowlTeam().col[0]), bcol = hexCol(batTeam().col[0]);
+  fielders.forEach(f => { const [x, y] = P(f); g.fillStyle = fcol; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke(); });
+  const [bx, by] = P({ x: BAT.x, y: BAT.y }); g.fillStyle = bcol; g.beginPath(); g.arc(bx, by, 6, 0, 7); g.fill();
+  if ((state === 'hit' || state === 'delivery') && (HIT || D)) { const b = HIT && state === 'hit' ? SIM.hitBallPos(HIT, st, fielders) : SIM.ballAt(D, st); const [x, y] = P(b); g.fillStyle = '#fff'; g.strokeStyle = '#e8323c'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); g.stroke(); }
+}
+$('miniWrap').addEventListener('click', e => {
+  e.stopPropagation();
+  if (!M || fielders.length < 6) return;
+  openFieldEditor(!(localBowls() && state === 'await_bowl' && !meterOn));
+});
 // ================= cards UI =================
 const ICON = { BAT: '🏏', WK: '🧤', AR: '⚡', FAST: '🔥', SPIN: '🌀' };
 function cardHTML(p, extra) {
@@ -875,9 +904,15 @@ function tossResult(title, text, onGo) {
 // ---------- field editor (bowling side) ----------
 // edits the field as the bowler sees it (TV view: batter at top, screen-left = +x); stored canonical (right-hander)
 let fe = null;
-function openFieldEditor() {
+function openFieldEditor(readOnly) {
   const I = cur(), h = SIM.hand(striker());
-  fe = { h, homes: SIM.mirrorHomes(I.homes, h).map(o => ({ ...o })), drag: -1 };
+  // read-only (batting / mid-delivery): show where everyone actually is
+  const homes = readOnly ? fielders.slice(0, 4).map(f => ({ x: f.x, y: f.y, deep: SIM.isOutside(f) })) : SIM.mirrorHomes(I.homes, h).map(o => ({ ...o }));
+  fe = { h, homes, drag: -1, readOnly: !!readOnly };
+  document.querySelector('#fieldScr .presets').style.display = readOnly ? 'none' : '';
+  document.querySelector('#fieldScr .big2').textContent = readOnly ? 'FIELD MAP' : 'SET YOUR FIELD';
+  $('fieldDone').textContent = readOnly ? 'CLOSE' : 'DONE';
+  $('fieldMsg').textContent = '';
   show('fieldScr', true); drawField();
 }
 function feScale(cv) { return cv.width / 2 / (SIM.R + 3); }
@@ -900,13 +935,13 @@ function drawField() {
   dot({ x: 0.9, y: -9 }, '#2f6bff', 6);
   const chk = feRuleCheck(fe.homes);
   fe.homes.forEach((o, i) => dot(o, SIM.isOutside(o) ? '#ffe14a' : '#6ee7ff', 11, SIM.posName({ x: o.x * fe.h, y: o.y })));
-  $('fieldInfo').textContent = 'Outside the ring: ' + chk.out + ' / ' + chk.max + (cur().over < PP_OVERS ? ' (powerplay)' : '') + ' · drag to move';
+  $('fieldInfo').textContent = 'Outside the ring: ' + chk.out + ' / ' + chk.max + (cur().over < PP_OVERS ? ' (powerplay)' : '') + (fe.readOnly ? '' : ' · drag to move');
 }
 (function fieldInput() {
   const cv = $('fieldCv');
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
   cv.addEventListener('pointerdown', e => {
-    if (!fe) return; const [px, py] = pos(e);
+    if (!fe || fe.readOnly) return; const [px, py] = pos(e);
     let best = -1, bd = 30;
     fe.homes.forEach((o, i) => { const [x, y] = feToScreen(cv, o); const d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = i; } });
     fe.drag = best; if (best >= 0) { fe.prev = { ...fe.homes[best] }; cv.setPointerCapture(e.pointerId); }
@@ -932,12 +967,12 @@ function drawField() {
   });
   $('fieldDone').onclick = () => {
     if (!fe) return; const I = cur();
+    if (fe.readOnly) { fe = null; hideAll(true); return; }
     I.homes = SIM.mirrorHomes(fe.homes, fe.h);           // back to canonical
     I.customField = true; fe = null;
     hideAll(true); applyHand(false); showBowlUI();
     ticker('Field set. ' + I.homes.filter(SIM.isOutside).length + ' out on the boundary.');
   };
-  $('fieldBtn').onclick = e => { e.stopPropagation(); if (M && localBowls() && state === 'await_bowl' && !meterOn) openFieldEditor(); };
   addEventListener('keydown', e => { if (e.code === 'KeyF' && M && localBowls() && state === 'await_bowl' && !meterOn && !fe) openFieldEditor(); });
 })();
 function beginRoomMatch(hostBats, hostSquad, hostName, guestSquad, guestName, overs) {

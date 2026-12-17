@@ -3,7 +3,8 @@ import { fx } from './data.js';
 
 export const R = 50, RING = 25, G = 9.81;
 // striker's feet: just outside leg stump (leg side = -x for a right-hander); bat grounds near middle stump
-export const BAT_OFFSET = -0.35;
+export const BAT_OFFSET = -0.5;
+export const STANCE_Y = 0.45;   // feet sit behind the popping crease, back foot near the stumps
 export const BAT = { x: BAT_OFFSET, y: 10, hand: 1 };
 export const CONTACT_Y = 9.4, STUMPS_Y = 10.9, RELEASE_Y = -9;
 export const BPO = 6, MAX_WKTS = 5, RETIRE = 31, PP_OVERS = 2, MAX_OVERS_PER_BOWLER = 2;

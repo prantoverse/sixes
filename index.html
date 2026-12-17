@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0d3b1f">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:wght@600;700;800&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": {
@@ -24,13 +24,15 @@
 <div id="fxLayer"></div>
 
 <div id="hud" class="hide">
-  <div>
-    <div class="pill"><div id="score" class="comic">0/0</div><div id="overs">0.0 / 6 ov</div><div id="need"></div></div>
-    <div id="pp" class="comic">POWERPLAY</div>
-    <div id="fh" class="comic">FREE HIT</div>
-    <div id="balls"></div>
+  <div id="sbTop">
+    <div class="r1"><span class="logo">6s</span><span id="sbTeam">YOU</span><span id="score">0-0</span></div>
+    <div class="r2"><span>OVERS</span><b id="overs">0.0</b></div>
+    <div class="r3" id="need">RUN RATE 0.00</div>
+    <div class="tags"><span id="pp">POWERPLAY</span><span id="fh">FREE HIT</span></div>
   </div>
-  <div class="pill right"><div id="batters"></div><div id="bowlerLine"></div></div>
+  <div id="balls"></div>
+  <div id="sbBot"><div class="cell" id="b1"></div><div class="cell" id="b2"></div><div class="cell bowl" id="bw"></div></div>
+  <div id="miniWrap"><canvas id="mini" width="220" height="220"></canvas><span>FIELD</span></div>
 </div>
 <div id="timing" class="comic"></div>
 <div id="speed" class="comic"></div>
@@ -45,7 +47,6 @@
   <div id="swings"></div>
   <div id="kinds"></div>
   <div class="bh" id="bh"></div>
-  <button id="fieldBtn" class="comic">⚙ FIELD</button>
 </div>
 
 <!-- MENU -->
