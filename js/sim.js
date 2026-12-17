@@ -1,0 +1,249 @@
+// Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
+import { fx } from './data.js';
+
+export const R = 50, RING = 25, G = 9.81;
+export const BAT = { x: 0.3, y: 10 };
+export const CONTACT_Y = 9.4, STUMPS_Y = 10.9, RELEASE_Y = -9;
+export const BPO = 6, MAX_WKTS = 5, RETIRE = 31, PP_OVERS = 2, MAX_OVERS_PER_BOWLER = 2;
+export const REACTION = 0.3;
+export const DEG = Math.PI / 180;
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const pick = a => a[(Math.random() * a.length) | 0];
+
+// ---------- field ----------
+function rayToBoundary(theta, margin) {
+  const dx = Math.sin(theta), dy = -Math.cos(theta), px = BAT.x, py = BAT.y, r = R - margin;
+  const b = px * dx + py * dy, c = px * px + py * py - r * r;
+  return -b + Math.sqrt(b * b - c);
+}
+const INNER = [[22, 18], [-22, 18], [62, 19], [-62, 19], [98, 18], [-98, 18], [-150, 13], [150, 13]];
+const DEEP = [12, -12, 40, -40, 70, -70, 105, -105, 150, -150];
+// hist: 12 bins of where the batter has hit (-120..120 deg), used to place the deep fielders
+export function makeField(over, hist) {
+  const nDeep = over < PP_OVERS ? 2 : 3, out = [], pool = DEEP.slice();
+  let guard = 0;
+  while (out.length < nDeep && pool.length && guard++ < 50) {
+    const w = pool.map(a => (hist ? hist[clamp(Math.floor((a + 120) / 20), 0, 11)] : 1) + 0.4);
+    let r = Math.random() * w.reduce((s, v) => s + v, 0), i = 0;
+    while (i < w.length - 1 && r > w[i]) r -= w[i++];
+    const a = pool.splice(i, 1)[0];
+    if (out.some(o => Math.abs(o.a - a) < 45)) continue;
+    const th = (a + rand(-6, 6)) * DEG, d = rayToBoundary(th, 5);
+    out.push({ a, x: BAT.x + Math.sin(th) * d, y: BAT.y - Math.cos(th) * d, deep: true });
+  }
+  const inner = INNER.slice().sort(() => Math.random() - 0.5);
+  for (const [a, d] of inner) {
+    if (out.length >= 4) break;
+    if (out.some(o => Math.abs(o.a - a) < 35)) continue;
+    out.push({ a, x: Math.sin(a * DEG) * d, y: BAT.y - Math.cos(a * DEG) * d, deep: false });
+  }
+  const maxOut = over < PP_OVERS ? 2 : 3; let outside = 0;
+  for (const o of out) if (Math.hypot(o.x, o.y) > RING && ++outside > maxOut) { const k = (RING - 3) / Math.hypot(o.x, o.y); o.x *= k; o.y *= k; o.deep = false; }
+  return out.map(o => ({ x: +o.x.toFixed(2), y: +o.y.toFixed(2), deep: o.deep }));
+}
+
+// ---------- deliveries ----------
+// kinds per bowler style
+export const KINDS = {
+  pace: [['pace', 'PACE'], ['slower', 'SLOWER'], ['yorker', 'YORKER'], ['bouncer', 'BOUNCER']],
+  spin: [['offspin', 'OFF SPIN'], ['legspin', 'LEG SPIN'], ['flight', 'FLIGHTED'], ['arm', 'ARM BALL']],
+  med:  [['medium', 'MEDIUM'], ['slower', 'SLOWER'], ['yorker', 'YORKER']]
+};
+// target: {x, y} bounce point on the pitch (y < BAT.y). bowler: player
+export function makeDelivery(kind, target, bowler) {
+  const pm = fx.paceMul(bowler), sc = fx.scatter(bowler);
+  const d = { kind, rx: 0.55, rz: 2.15, turn: 0, extraZ: 0.3, win: 1 };
+  let T = 1;
+  switch (kind) {
+    case 'pace': T = rand(0.92, 1.0) * pm; d.win = 0.88; break;
+    case 'medium': T = rand(1.05, 1.12) * pm; break;
+    case 'slower': T = rand(1.22, 1.3); d.win = 0.9; d.extraZ = 0.7; break;
+    case 'yorker': T = rand(0.95, 1.02) * pm; d.win = 0.74; target = { x: target.x, y: BAT.y - 0.6 }; break;
+    case 'bouncer': T = rand(0.95, 1.02) * pm; d.win = 0.9; target = { x: target.x, y: BAT.y - 11.5 }; break;
+    case 'offspin': T = rand(1.25, 1.36); d.turn = -0.8 * fx.turnMul(bowler); d.extraZ = 1.1; break;
+    case 'legspin': T = rand(1.25, 1.36); d.turn = 0.8 * fx.turnMul(bowler); d.extraZ = 1.1; d.win = 0.95; break;
+    case 'flight': T = rand(1.38, 1.48); d.turn = rand(-0.4, 0.4); d.extraZ = 1.6; d.win = 1.05; break;
+    case 'arm': T = rand(1.08, 1.15); d.extraZ = 0.6; d.win = 0.85; break;
+  }
+  d.T = T;
+  const bx = clamp(target.x + rand(-sc, sc), -1.3, 1.3);
+  const bounceDist = clamp(BAT.y - (target.y + rand(-sc, sc) * 2), 0.4, 12);
+  d.by = BAT.y - bounceDist; d.bx = bx;
+  // line continues from release through the bounce point, plus turn
+  const f = (CONTACT_Y - d.by) / (d.by - RELEASE_Y || 1);
+  d.cx = clamp(bx + (bx - d.rx) * f + d.turn, -1.6, 1.6);
+  d.zc = kind === 'yorker' || bounceDist < 1 ? 0.12 : bounceDist > 10 ? 1.65 : 0.3 + bounceDist * 0.06;
+  d.onStumps = Math.abs(d.cx) < 0.2 && d.zc < 0.72;
+  const d1 = d.by - RELEASE_Y, d2 = CONTACT_Y - d.by;
+  d.t1 = d.T * d1 / (d1 + d2);
+  d.bounceDist = bounceDist;
+  return d;
+}
+export function ballAt(d, t) {
+  if (t <= d.t1) {
+    const u = clamp(t / d.t1, 0, 1);
+    return { x: lerp(d.rx, d.bx, u), y: lerp(RELEASE_Y, d.by, u), z: d.rz * (1 - u) + d.extraZ * Math.sin(Math.PI * u) };
+  }
+  const t2 = d.T - d.t1 || 1e-3;
+  if (t <= d.T) {
+    const u = (t - d.t1) / t2;
+    return { x: lerp(d.bx, d.cx, u), y: lerp(d.by, CONTACT_Y, u), z: d.zc * Math.sin(u * Math.PI / 2) };
+  }
+  const vy = (CONTACT_Y - d.by) / t2, vx = (d.cx - d.bx) / t2, e = t - d.T;
+  return { x: d.cx + vx * e, y: CONTACT_Y + vy * e, z: Math.max(0.05, d.zc + 0.8 * e - 4 * e * e) };
+}
+
+// ---------- AI bowling ----------
+export function botDelivery(bowler, over) {
+  const kinds = KINDS[bowler.style];
+  const w = bowler.style === 'spin' ? [0.32, 0.32, 0.18, 0.18] : bowler.style === 'pace' ? [0.5, 0.2, 0.18, 0.12] : [0.6, 0.25, 0.15];
+  let r = Math.random(), k = kinds[0][0];
+  for (let i = 0; i < kinds.length; i++) if ((r -= w[i]) <= 0) { k = kinds[i][0]; break; }
+  const onLine = Math.random() < 0.5;
+  const tx = onLine ? rand(-0.15, 0.15) : (Math.random() < 0.75 ? rand(0.25, 0.8) : rand(-0.6, -0.25));
+  const ty = BAT.y - rand(3, 7.5) - over * 0.1;
+  return makeDelivery(k, { x: tx, y: ty }, bowler);
+}
+
+// ---------- batting ----------
+// returns tier from timing error dt (s)
+export function timingTier(dt, D, batter, bowler, defend) {
+  const w = D.win * fx.windowMul(batter) * fx.bowlerPressure(bowler);
+  const a = Math.abs(dt);
+  let tier = a <= 0.045 * w ? 'perfect' : a <= 0.095 * w ? 'good' : a <= 0.15 * w ? 'ok' : a <= 0.21 * w ? 'edge' : 'miss';
+  if (defend && tier !== 'miss') tier = a <= 0.2 * w ? 'block' : 'edge';
+  return tier;
+}
+// aim: {theta, loft}. returns launch velocity
+export function shotVelocity(tier, dt, aim, D, batter) {
+  let theta = aim.theta, v, elev, big = false;
+  if (tier === 'block') { theta += rand(-10, 10) * DEG; v = rand(3, 6); elev = 2 * DEG; }
+  else if (tier === 'edge') { theta = (dt < 0 ? -1 : 1) * rand(130, 172) * DEG; v = rand(14, 24); elev = (Math.random() < 0.55 ? rand(-6, 3) : rand(6, 22)) * DEG; }
+  else {
+    const pw = { perfect: 1, good: 0.78, ok: 0.42 }[tier] * fx.powerMul(batter);
+    const err = { perfect: 3, good: 9, ok: 16 }[tier] * fx.dirErrMul(batter);
+    const bias = { perfect: 0, good: 7, ok: 16 }[tier] * Math.sign(dt);
+    theta += (rand(-err, err) + bias) * DEG;
+    let p = pw;
+    if (D.kind === 'yorker' && aim.loft > 0.4) p *= 0.8;
+    if (D.kind === 'bouncer' && aim.loft < 0.4) { elev = rand(55, 72) * DEG; v = rand(13, 17); }
+    else if (aim.loft < 0.4) { elev = (rand(2, 6) + (tier === 'ok' ? 9 : 0)) * DEG; v = 15 + 15 * p; }
+    else { elev = (18 + 30 * aim.loft + (tier === 'ok' ? 18 : 0)) * DEG; v = 10 + 24 * p; big = tier === 'perfect'; }
+  }
+  return { v: { x: v * Math.cos(elev) * Math.sin(theta), y: -v * Math.cos(elev) * Math.cos(theta), z: v * Math.sin(elev) }, big };
+}
+
+// fielders: [{x,y,role:'field'|'keeper'|'bowler', pl}]
+const reactOf = f => f.role === 'keeper' ? 0.08 : REACTION;
+export function simulate(p0, v0, tier, fielders, forced) {
+  const dt = 1 / 60, path = [];
+  let x = p0.x, y = p0.y, z = p0.z, vx = v0.x, vy = v0.y, vz = v0.z, air = true, rolling = false, cross = -1, kind = null, land = -1;
+  for (let i = 0; i < 600; i++) {
+    path.push({ t: i * dt, x, y, z, air });
+    if (cross < 0 && Math.hypot(x, y) > R) { cross = i; kind = air ? 'six' : 'four'; }
+    if (kind === 'four' && Math.hypot(x, y) > R + 1.3) break;
+    if (kind === 'six' && z <= 0) { land = i; break; }
+    if (rolling) { const sp = Math.hypot(vx, vy); if (sp < 0.3) vx = vy = 0; else { const k = Math.max(0, sp - 3.6 * dt) / sp; vx *= k; vy *= k; } }
+    else vz -= G * dt;
+    x += vx * dt; y += vy * dt; z += vz * dt;
+    if (!rolling && z <= 0 && kind !== 'six') {
+      z = 0; air = false; const kk = vz > -4 ? 0.82 : 0.7;
+      vz = -vz * 0.38; vx *= kk; vy *= kk;
+      if (vz < 1.2) { vz = 0; rolling = true; }
+      path[path.length - 1].bounce = true;
+    }
+  }
+  const lastIdx = cross >= 0 ? cross : path.length - 1;
+  let best = null;
+  for (let i = 3; i <= lastIdx && !best; i++) {
+    const s = path[i];
+    if (!(s.air ? s.z < 2.9 && (s.z > 0.25 || i > 20) : s.z < 1.0)) continue;
+    for (let f = 0; f < fielders.length; f++) {
+      const fl = fielders[f], reach = fl.role === 'keeper' ? 2.4 : s.air ? 1.7 : 2.0;
+      const tReq = reactOf(fl) + Math.max(0, Math.hypot(fl.x - s.x, fl.y - s.y) - reach) / fx.runSpeed(fl.pl);
+      if (tReq <= s.t) { best = { i, f, tReq, margin: s.t - tReq, s }; break; }
+    }
+  }
+  const res = { path, cross, land, tier, runs: 0, kind: kind || 'run', fielder: -1, p0, v0 };
+  if (best && (cross < 0 || best.i < cross)) {
+    Object.assign(res, { fielder: best.f, ti: best.i, margin: best.margin, tReq: best.tReq });
+    const fl = fielders[best.f];
+    if (best.s.air) {
+      const sp = Math.hypot(path[Math.max(0, best.i - 1)].x - best.s.x, path[Math.max(0, best.i - 1)].y - best.s.y) * 60;
+      const p = (fl.role === 'keeper' ? 0.6 : best.margin > 0.6 ? 0.92 : best.margin > 0.25 ? 0.75 : 0.42) + fx.catchBonus(fl.pl) - Math.max(0, sp - 18) * 0.025;
+      res.kind = Math.random() < p ? 'caught' : 'dropped';
+      res.runs = res.kind === 'dropped' ? (Math.random() < 0.6 ? 1 : 0) : 0;
+    } else {
+      const s = best.s, throwT = 0.4 + Math.hypot(s.x, s.y - BAT.y) / 28, total = s.t + throwT;
+      res.kind = 'run'; res.throwT = throwT;
+      res.runs = tier === 'block' ? 0 : clamp(Math.floor((total - 0.6) / 2.6), 0, 3);
+    }
+  } else if (kind === 'six') {
+    res.runs = 6; const L = path[land >= 0 ? land : path.length - 1];
+    res.dist = Math.round(Math.hypot(L.x - BAT.x, L.y - BAT.y));
+  } else if (kind === 'four') res.runs = 4;
+  if (forced) { res.kind = forced.kind; res.runs = forced.runs; if (forced.dist) res.dist = forced.dist; }
+  // timeline
+  if (res.fielder >= 0) {
+    const s = path[res.ti];
+    if (res.kind === 'caught') res.end = s.t + 1.4;
+    else if (res.kind === 'dropped') res.end = s.t + 1.6;
+    else res.end = Math.max(s.t + (res.throwT || 1) + 0.3, res.runs * 1.4 + 0.4);
+  } else if (res.kind === 'six') res.end = Math.min(path[path.length - 1].t + 1.2, 5);
+  else if (res.kind === 'four') res.end = path[path.length - 1].t + 1.0;
+  else res.end = 2;
+  if (res.fielder < 0 && cross >= 0) {
+    let b = 0, bd = 1e9; const c = path[cross];
+    fielders.forEach((f, i) => { if (f.role === 'field') { const d = Math.hypot(f.x - c.x, f.y - c.y); if (d < bd) { bd = d; b = i; } } });
+    res.chaser = b;
+  }
+  return res;
+}
+export function hitBallPos(h, t, fielders) {
+  const path = h.path;
+  if (h.fielder >= 0 && t >= path[h.ti].t) {
+    const fl = fielders[h.fielder], s = path[h.ti], since = t - s.t;
+    if (h.kind === 'caught') return { x: fl.x, y: fl.y, z: 1.6 };
+    if (h.kind === 'dropped') return { x: fl.x + 1.2, y: fl.y + 0.6, z: Math.max(0.05, 1.4 - since * 3) };
+    if (since < 0.4) return { x: fl.x, y: fl.y, z: 1.2 };
+    const u = clamp((since - 0.4) / ((h.throwT || 1) - 0.4), 0, 1);
+    return { x: lerp(fl.x, 0, u), y: lerp(fl.y, BAT.y + 0.6, u), z: 1.2 + Math.sin(u * Math.PI) * 3 };
+  }
+  return path[Math.min(path.length - 1, Math.floor(t * 60))];
+}
+
+// ---------- AI batting ----------
+// decides timing tier + aim for the bot batter against delivery D
+export function botShot(D, batter, bowler, fielders, need) {
+  let diff = 0;
+  if (D.kind === 'yorker' && D.onStumps) diff += 0.25;
+  if (D.kind === 'bouncer') diff += 0.12;
+  if (D.kind === 'slower' || D.kind === 'flight') diff += 0.12;
+  if (D.bounceDist > 4.5 && D.bounceDist < 7.5) diff += 0.1;
+  if (D.bounceDist < 2 && D.kind !== 'yorker') diff -= 0.15;
+  if (D.bounceDist > 8 && D.kind !== 'bouncer') diff -= 0.1;
+  diff += ((bowler.s.BWL + bowler.s.ACC) / 2 - 70) / 100;
+  const skill = (batter.s.TIM * 0.6 + batter.s.PLC * 0.4 - 70) / 100;
+  const pMiss = clamp(0.12 + diff * 0.6 - skill, 0.04, 0.6);
+  const pEdge = clamp(0.1 + diff * 0.3 - skill * 0.5, 0.03, 0.35);
+  const rest = 1 - pMiss - pEdge;
+  const pPerf = rest * clamp(0.22 + skill * 1.2, 0.08, 0.45), pGood = rest * 0.45;
+  let r = Math.random(), tier;
+  if ((r -= pMiss) < 0) tier = 'miss'; else if ((r -= pEdge) < 0) tier = 'edge'; else if ((r -= pPerf) < 0) tier = 'perfect'; else if ((r -= pGood) < 0) tier = 'good'; else tier = 'ok';
+  const sgn = Math.random() < 0.5 ? -1 : 1;
+  const dt = sgn * ({ perfect: 0.02, good: 0.07, ok: 0.12, edge: 0.18, miss: 0.3 }[tier]);
+  // aggression from required rate
+  const aggr = clamp(0.35 + (need ? (need.rpb - 1.2) * 0.25 : 0.1) + (batter.s.POW - 70) / 80, 0.1, 0.95);
+  const loft = Math.random() < aggr ? rand(0.45, 1) : 0;
+  // aim at the biggest gap
+  const ang = fielders.filter(f => f.role === 'field' && (loft > 0 ? f.deep : !f.deep || true)).map(f => Math.atan2(f.x - BAT.x, BAT.y - f.y));
+  let bestT = 0, bestGap = -1;
+  for (let a = -110; a <= 110; a += 10) {
+    const th = a * DEG, gap = ang.length ? Math.min(...ang.map(b => Math.abs(b - th))) : 1;
+    const score = gap + rand(0, 0.25) - Math.abs(th) * 0.05;
+    if (score > bestGap) { bestGap = score; bestT = th; }
+  }
+  return { tier, dt, aim: { theta: bestT, loft, defend: false } };
+}

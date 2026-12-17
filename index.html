@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>SIXES — 6 overs. Smash it.</title>
+<meta name="description" content="SIXES: 6-a-side 3D stick cricket. Build your squad, smash sixes, beat the bot or your mate.">
+<meta property="og:title" content="SIXES — 6 overs. Smash it.">
+<meta property="og:description" content="Drag to bat. Time it. KABOOM. Build your squad and climb.">
+<meta name="theme-color" content="#0d3b1f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="fxLayer"></div>
+
+<div id="hud" class="hide">
+  <div>
+    <div class="pill"><div id="score" class="comic">0/0</div><div id="overs">0.0 / 6 ov</div><div id="need"></div></div>
+    <div id="pp" class="comic">POWERPLAY</div>
+    <div id="balls"></div>
+  </div>
+  <div class="pill right"><div id="batters"></div><div id="bowlerLine"></div></div>
+</div>
+<div id="timing" class="comic"></div>
+<div id="hint" class="comic"></div>
+<div id="ticker"></div>
+<button id="mute" aria-label="Toggle sound">🔊</button>
+<button id="quit" class="hide" aria-label="Quit match">✕</button>
+
+<div id="bowlbar" class="hide">
+  <div id="kinds"></div>
+  <div class="bh">Drag on the pitch to aim · let go to bowl</div>
+</div>
+
+<!-- MENU -->
+<div class="overlay show" id="menu">
+  <div class="card">
+    <div class="title comic">SIXES!</div>
+    <div class="tag comic">6-a-side · 6 overs · go KABOOM</div>
+    <div class="modes">
+      <button class="btn" data-mode="smash">QUICK SMASH<small>bat 6 overs · leaderboard</small></button>
+      <button class="btn blue" data-mode="bot">VS BOT<small>full match · toss · chase</small></button>
+      <button class="btn pink" data-mode="room">CUSTOM ROOM<small>1v1 with a mate · room code</small></button>
+      <button class="btn alt" id="openSquad">MY SQUAD</button>
+    </div>
+    <div class="oversSel">Overs: <span data-ov="2">2</span><span data-ov="3">3</span><span data-ov="6" class="on">6</span></div>
+    <div class="record" id="record"></div>
+    <div class="how">
+      <b>Batting:</b> hold & drag toward where you want it (down = straight back past the bowler). <b>Short drag</b> = ground, <b>long drag</b> = LOFT. <b>Let go</b> to swing. Tap = block.<br>
+      <b>Bowling:</b> pick a delivery, drag the target on the pitch, let go.<br>
+      Powerplay (overs 1–2): max 2 fielders outside the ring. Bowlers max 2 overs. Batters retire at 31.
+    </div>
+    <div class="lb" id="lbMenu"></div>
+  </div>
+</div>
+
+<!-- SQUAD -->
+<div class="overlay" id="squadScr">
+  <div class="card wide">
+    <div class="tag comic big2">MY SQUAD</div>
+    <div class="sub">Tap to pick 6 (tap order = batting order). Need 1 keeper + 2 bowlers. Stats grow as you play.</div>
+    <div id="cards"></div>
+    <div id="squadMsg" class="msg"></div>
+    <button class="btn" id="saveSquad">SAVE</button>
+  </div>
+</div>
+
+<!-- ROOM -->
+<div class="overlay" id="roomScr">
+  <div class="card">
+    <div class="tag comic big2">CUSTOM ROOM</div>
+    <div class="row"><input id="pname" maxlength="16" placeholder="Your name" autocomplete="nickname"></div>
+    <button class="btn" id="createRoom">CREATE ROOM</button>
+    <div class="row"><input id="joinCode" maxlength="4" placeholder="CODE" style="text-transform:uppercase;letter-spacing:4px;text-align:center"><button class="btn blue sm" id="joinRoom">JOIN</button></div>
+    <div id="roomStatus" class="msg"></div>
+    <div id="roomCode" class="code comic"></div>
+    <button class="btn alt" id="shareRoom" style="display:none">SHARE INVITE</button>
+    <div class="small">Uses your squad. Host sets overs from the menu. Toss is random.</div>
+    <button class="btn alt" id="roomBack">BACK</button>
+  </div>
+</div>
+
+<!-- TOSS -->
+<div class="overlay" id="tossScr">
+  <div class="card">
+    <div class="tag comic big2" id="tossTitle">TOSS</div>
+    <div class="sub" id="tossText"></div>
+    <div id="tossBtns"><button class="btn" id="tossBat">BAT</button><button class="btn blue" id="tossBowl">BOWL</button></div>
+  </div>
+</div>
+
+<!-- BOWLER PICKER -->
+<div class="overlay" id="pickScr">
+  <div class="card">
+    <div class="tag comic big2">WHO BOWLS?</div>
+    <div class="sub">Max 2 overs each · no back-to-back overs</div>
+    <div id="pickList"></div>
+  </div>
+</div>
+
+<!-- RESULT -->
+<div class="overlay" id="endScr">
+  <div class="card">
+    <div class="tag comic big2" id="endTitle">INNINGS OVER</div>
+    <div class="big comic" id="endScore">0/0</div>
+    <div class="sub" id="endSub"></div>
+    <div class="stats" id="stats"></div>
+    <div id="ups"></div>
+    <div id="postBox"><div class="row"><input id="name" maxlength="16" placeholder="Your name" autocomplete="nickname"><button class="btn sm" id="submit">POST</button></div><div class="lb" id="lbOver"></div></div>
+    <button class="btn" id="again">AGAIN!</button><button class="btn alt" id="share">SHARE</button><button class="btn alt" id="toMenu">MENU</button>
+    <div class="small">A patiHash prototype · all players are fictional</div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

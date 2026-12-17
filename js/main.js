@@ -1,0 +1,744 @@
+// SIXES — game flow, input, modes, HUD. patiHash prototype.
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround } from './render.js';
+import * as SIM from './sim.js';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress } from './data.js';
+import { joinRoom, makeCode } from './net.js';
+
+const CFG = window.SIXES_CONFIG || {};
+const $ = id => document.getElementById(id);
+initRender($('game'));
+let profile = loadProfile();
+let oversSetting = 6;
+
+// ================= audio =================
+const AU = { ctx: null, muted: false, noise: null };
+function audioUnlock() {
+  if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
+  try {
+    AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const len = AU.ctx.sampleRate * 2, b = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; AU.noise = b;
+  } catch (e) { AU.ctx = null; }
+}
+function env(g, t, peak, a, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function noise(t, dur, peak, type, freq, q) { const a = AU.ctx, s = a.createBufferSource(); s.buffer = AU.noise; const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q || 1; const g = a.createGain(); env(g, t, peak, Math.min(0.3, dur * 0.2), dur); s.connect(f); f.connect(g); g.connect(a.destination); s.start(t, Math.random()); s.stop(t + dur + 0.4); }
+function tone(t, f0, f1, dur, peak, type) { const a = AU.ctx, o = a.createOscillator(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); const g = a.createGain(); env(g, t, peak, 0.004, dur); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.05); }
+function sfx(k) {
+  if (!AU.ctx || AU.muted) return; const t = AU.ctx.currentTime;
+  if (k === 'bat') { tone(t, 900, 200, 0.12, 0.5, 'triangle'); noise(t, 0.05, 0.4, 'highpass', 2500); }
+  if (k === 'big') { tone(t, 600, 120, 0.2, 0.7, 'triangle'); noise(t, 0.08, 0.6, 'highpass', 1800); tone(t + 0.02, 110, 30, 0.7, 0.8); }
+  if (k === 'crowd') { noise(t, 2.2, 0.35, 'bandpass', 900, 0.6); noise(t + 0.1, 1.8, 0.2, 'bandpass', 1700, 0.8); }
+  if (k === 'ooh') noise(t, 1.0, 0.18, 'bandpass', 600, 1);
+  if (k === 'stumps') { for (let i = 0; i < 4; i++) noise(t + i * 0.05, 0.08, 0.5, 'bandpass', 2000 + i * 400, 3); tone(t, 300, 80, 0.3, 0.3, 'square'); }
+  if (k === 'bounce') tone(t, 180, 90, 0.06, 0.2);
+  if (k === 'catch') tone(t, 220, 120, 0.08, 0.4);
+  if (k === 'woosh') noise(t, 0.18, 0.15, 'bandpass', 1200, 2);
+  if (k === 'step') noise(t, 0.04, 0.08, 'lowpass', 400);
+}
+$('mute').onclick = e => { e.stopPropagation(); audioUnlock(); AU.muted = !AU.muted; $('mute').textContent = AU.muted ? '🔇' : '🔊'; };
+
+// ================= state =================
+const TEAM_COL = [[0x1fbf5f, 0xe8323c], [0x2f6bff, 0xffe14a]];
+let M = null;                 // match
+let state = 'menu', st = 0, stateT0 = 0, now = 0, timeScale = 1, lastReal = performance.now();
+let D = null, HIT = null, swung = false, pending = null, swingT = -1, botPlan = null, launchedAt = 0;
+let ptr = null, bowlKind = null, bowlTarget = null;
+let trail = [], trailA = 0, hitFlags = {}, stumpsHit = null, resultWait = 0;
+let fielders = [];
+let room = null, remoteRes = null, remoteBowl = null;
+const me = { id: Math.random().toString(36).slice(2, 10), name: '' };
+
+const cur = () => M.inn[M.cur];
+const batTeam = () => M.teams[cur().bat];
+const bowlTeam = () => M.teams[cur().bowl];
+const striker = () => batTeam().players[cur().striker];
+const bowlerP = () => bowlTeam().players[cur().curBowler];
+function setState(s) { state = s; st = 0; stateT0 = now; }
+function gameNow() { return now + (performance.now() - lastReal) / 1000 * timeScale; }
+const localBats = () => M && batTeam().side === 'human';
+const localBowls = () => M && bowlTeam().side === 'human';
+
+// ================= match setup =================
+function team(name, players, side, ci) { return { name, players, side, col: TEAM_COL[ci] }; }
+function newInnings(bat, bowl, target) {
+  return {
+    bat, bowl, target, runs: 0, wkts: 0, balls: 0, sixes: 0, fours: 0, perfects: 0, longest: 0,
+    b: M.teams[bat].players.map(() => ({ runs: 0, balls: 0, fours: 0, sixes: 0, out: false, retired: false })),
+    striker: 0, non: 1, queue: [2, 3, 4, 5], fig: {}, curBowler: -1, lastBowler: -1, overBalls: [], over: 0,
+    hist: new Array(12).fill(1), homes: null, done: false
+  };
+}
+function startMatch(mode, teams, firstBat, overs) {
+  M = { mode, teams, overs, inn: [], cur: 0, stats: {}, result: null };
+  M.inn.push(newInnings(firstBat, 1 - firstBat, null));
+  hideAll(); $('hud').classList.remove('hide'); $('quit').classList.remove('hide');
+  fx_ = []; trail = []; trailA = 0;
+  beginInnings();
+}
+function beginInnings() {
+  const I = cur();
+  setTeams(M.teams[I.bowl].col[0], M.teams[I.bowl].col[1], M.teams[I.bat].col[0], M.teams[I.bat].col[1]);
+  fielders = [];
+  const bt = M.teams[I.bat];
+  ticker(bt.players[0].name + ' and ' + bt.players[1].name + ' walk out for ' + bt.name + (I.target ? '. Target: ' + I.target + '.' : '.'));
+  updateHUD();
+  startOver();
+}
+function mstat(p) { return M.stats[p.id] || (M.stats[p.id] = { runs: 0, balls: 0, fours: 0, sixes: 0, wkts: 0, overs: 0, conceded: 0, dots: 0, catches: 0, fielded: 0 }); }
+
+// ================= overs & bowlers =================
+function eligibleBowlers(I) {
+  const t = M.teams[I.bowl];
+  return t.players.map((p, i) => i).filter(i => canBowl(t.players[i]) && i !== I.lastBowler && Math.floor(((I.fig[i] || {}).balls || 0) / BPO) < MAX_OVERS_PER_BOWLER);
+}
+function botPickBowler(I) {
+  const t = M.teams[I.bowl]; let el = eligibleBowlers(I);
+  if (!el.length) el = t.players.map((p, i) => i).filter(i => canBowl(t.players[i]) && i !== I.lastBowler);
+  el.sort((a, b) => (t.players[b].s.BWL + t.players[b].s.ACC) - (t.players[a].s.BWL + t.players[a].s.ACC));
+  // keep the best one for the last over if possible
+  return el[0];
+}
+function startOver() {
+  const I = cur(), side = bowlTeam().side;
+  if (side === 'bot') { I.curBowler = botPickBowler(I); beginOver(); }
+  else if (side === 'human') showBowlerPicker(I, i => { I.curBowler = i; beginOver(); });
+  else { setState('await_bowl'); hint('Waiting for opponent to bowl…'); }
+}
+function beginOver(homes) {
+  const I = cur();
+  I.homes = homes || SIM.makeField(I.over, I.hist);
+  placeFielders(I);
+  setState('overstart');
+  const last = I.over === M.overs - 1;
+  banner('OVER ' + (I.over + 1), I.over < PP_OVERS ? 'POWERPLAY · max 2 out' : last ? 'LAST OVER!' : I.over === PP_OVERS ? 'POWERPLAY DONE · field spreads' : bowlerP().name, I.over < PP_OVERS ? '#ff3d6e' : '#111');
+  updateHUD();
+}
+function placeFielders(I) {
+  const ft = M.teams[I.bowl];
+  let k = ft.players.findIndex(p => p.role === 'WK');
+  if (k < 0 || k === I.curBowler) k = ft.players.findIndex((p, i) => i !== I.curBowler);
+  const others = ft.players.map((p, i) => i).filter(i => i !== k && i !== I.curBowler);
+  const old = fielders;
+  fielders = [0, 1, 2, 3].map(j => ({ x: old[j] ? old[j].x : I.homes[j].x, y: old[j] ? old[j].y : I.homes[j].y, hx: I.homes[j].x, hy: I.homes[j].y, deep: I.homes[j].deep, role: 'field', pl: ft.players[others[j]], pose: 'idle' }));
+  fielders.push({ x: 0, y: 14.2, hx: 0, hy: 14.2, role: 'keeper', pl: ft.players[k], pose: 'crouch' });
+  fielders.push({ x: 0.7, y: -24, hx: 0.9, hy: -7.5, role: 'bowler', pl: ft.players[I.curBowler], pose: 'idle' });
+}
+function walkHome(dt, sp) {
+  if (fielders.length < 6) return;
+  for (let i = 0; i < 5; i++) {
+    const f = fielders[i], dx = f.hx - f.x, dy = f.hy - f.y, d = Math.hypot(dx, dy);
+    if (d > 0.05) { const m = Math.min(d, sp * dt); f.x += dx / d * m; f.y += dy / d * m; f.pose = d > 0.4 ? 'run' : (f.role === 'keeper' ? 'crouch' : 'idle'); f.face = d > 0.4 ? Math.atan2(dx, dy) : null; }
+    else { f.pose = f.role === 'keeper' ? 'crouch' : 'idle'; f.face = null; }
+  }
+}
+function snapHome() { for (let i = 0; i < 5; i++) { fielders[i].x = fielders[i].hx; fielders[i].y = fielders[i].hy; } }
+
+// ================= bowling =================
+function startDelivery(d) {
+  D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0;
+  snapHome();
+  fielders[5].x = 0.7; fielders[5].y = -24;
+  $('bowlbar').classList.add('hide'); hint('');
+  setState('runup');
+}
+function humanBowl(target) {
+  const kind = bowlKind || SIM.KINDS[bowlerP().style][0][0];
+  const d = SIM.makeDelivery(kind, target, bowlerP());
+  if (room) room.send('bowl', { D: d, bowler: cur().curBowler, homes: cur().homes, over: cur().over, ball: cur().balls });
+  startDelivery(d);
+}
+function showBowlUI() {
+  const kinds = SIM.KINDS[bowlerP().style];
+  if (!kinds.some(k => k[0] === bowlKind)) bowlKind = kinds[0][0];
+  $('kinds').innerHTML = kinds.map(([k, l]) => '<button data-k="' + k + '" class="' + (k === bowlKind ? 'on' : '') + '">' + l + '</button>').join('');
+  $('kinds').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bowlKind = b.dataset.k; showBowlUI(); });
+  $('bowlbar').classList.remove('hide');
+}
+
+// ================= batting =================
+function aimFrom(p) {
+  const dx = p.x - p.sx, dy = p.y - p.sy, len = Math.hypot(dx, dy), unit = Math.min(innerWidth, innerHeight) * 0.24;
+  return { theta: clamp(Math.atan2(-dx, dy), -150 * DEG, 150 * DEG), len, defend: len < 16, loft: clamp((len - 30) / unit, 0, 1) };
+}
+function humanSwing(aim) {
+  swung = true; swingT = now;
+  const dt = (gameNow() - stateT0) - D.T;
+  const tier = SIM.timingTier(dt, D, striker(), bowlerP(), aim.defend);
+  showTiming(tier, dt); sfx('woosh');
+  if (tier !== 'miss') pending = { tier, dt, aim };
+}
+function doLaunch(tier, dt, aim) {
+  const b = SIM.ballAt(D, Math.min(st, D.T + 0.05));
+  const p0 = { x: b.x, y: b.y, z: Math.max(0.3, b.z) };
+  const { v, big } = SIM.shotVelocity(tier, dt, aim, D, striker());
+  if (tier !== 'block' && tier !== 'edge') cur().hist[clamp(Math.floor((aim.theta / DEG + 120) / 20), 0, 11)] += 1;
+  startHit(SIM.simulate(p0, v, tier, fielders), big);
+  if (room && localBats()) room.send('res', { launch: { p0, v, tier, big }, kind: HIT.kind, runs: HIT.runs, dist: HIT.dist || 0 });
+}
+function startHit(h, big) {
+  HIT = h; HIT.big = big || h.kind === 'six';
+  if (h.tier === 'perfect') cur().perfects++;
+  sfx(h.kind === 'six' || h.tier === 'perfect' ? 'big' : 'bat');
+  if (h.tier === 'perfect') { comic('PERFECT!', '#ffe14a', 30, false, '58%'); timeScale = h.kind === 'six' ? 0.35 : 1; }
+  trail = []; trailA = 1; hitFlags = {};
+  for (const f of fielders) { f.sx = f.x; f.sy = f.y; }
+  setState('hit');
+}
+
+// ================= input =================
+const cv = $('game');
+cv.addEventListener('pointerdown', e => {
+  audioUnlock();
+  if (!M) return;
+  if (localBats() && (state === 'await_bowl' || state === 'runup' || state === 'delivery' || state === 'overstart') && !swung) {
+    ptr = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, mode: 'bat' };
+  } else if (localBowls() && state === 'await_bowl') {
+    ptr = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, mode: 'bowl' };
+    bowlTarget = clampTarget(screenToGround(e.clientX, e.clientY));
+  } else return;
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptr) return; ptr.x = e.clientX; ptr.y = e.clientY;
+  if (ptr.mode === 'bowl') bowlTarget = clampTarget(screenToGround(e.clientX, e.clientY)) || bowlTarget;
+});
+cv.addEventListener('pointerup', () => {
+  if (!ptr) return; const p = ptr; ptr = null;
+  if (p.mode === 'bat') { if (state === 'delivery' && !swung) humanSwing(aimFrom(p)); }
+  else if (p.mode === 'bowl' && state === 'await_bowl' && bowlTarget) { const t = bowlTarget; bowlTarget = null; humanBowl(t); }
+});
+cv.addEventListener('pointercancel', () => { ptr = null; bowlTarget = null; });
+function clampTarget(p) { if (!p) return null; return { x: clamp(p.x, -1.4, 1.4), y: clamp(p.y, BAT.y - 11.5, BAT.y - 0.4) }; }
+
+// ================= scoring =================
+function applyBall(o) {
+  const I = cur(), bt = batTeam(), bw = bowlTeam();
+  const sb = I.b[I.striker], spl = bt.players[I.striker], bpl = bw.players[I.curBowler];
+  const fig = I.fig[I.curBowler] || (I.fig[I.curBowler] = { balls: 0, runs: 0, wkts: 0, dots: 0 });
+  I.runs += o.runs; sb.runs += o.runs; sb.balls++; I.balls++;
+  fig.balls++; fig.runs += o.runs;
+  const ms = mstat(spl), mb = mstat(bpl);
+  ms.runs += o.runs; ms.balls++; mb.conceded += o.runs;
+  if (o.runs === 0 && !o.out) { fig.dots++; mb.dots++; }
+  if (o.runs === 6) { I.sixes++; sb.sixes++; ms.sixes++; }
+  if (o.runs === 4) { I.fours++; sb.fours++; ms.fours++; }
+  if (o.fielder) mstat(o.fielder).fielded++;
+  I.overBalls.push(o.out ? 'W' : String(o.runs));
+  if (o.out) {
+    I.wkts++; sb.out = true; fig.wkts++; mb.wkts++;
+    if (o.catcher) mstat(o.catcher).catches++;
+    const nx = nextBatter(I);
+    if (I.wkts >= MAX_WKTS || nx < 0) I.done = true; else I.striker = nx;
+  } else if (o.runs % 2 === 1) [I.striker, I.non] = [I.non, I.striker];
+  for (const w of ['striker', 'non']) {
+    const b = I.b[I[w]];
+    if (!I.done && b.runs >= RETIRE && !b.retired && I.queue.length) {
+      b.retired = true; const out = bt.players[I[w]].name; I[w] = I.queue.shift();
+      banner('RETIRED @ 31', out + ' takes a bow', '#2f6bff');
+    }
+  }
+  if (I.target && I.runs >= I.target) I.done = true;
+  if (I.balls >= M.overs * BPO) I.done = true;
+  let overEnd = false;
+  if (!I.done && I.balls % BPO === 0) {
+    mb.overs++; I.lastBowler = I.curBowler; I.over++; I.overBalls = [];
+    [I.striker, I.non] = [I.non, I.striker]; overEnd = true;
+  } else if (I.balls % BPO === 0) mb.overs++;
+  I.longest = Math.max(I.longest, o.dist || 0);
+  updateHUD();
+  return overEnd;
+}
+function nextBatter(I) {
+  if (I.queue.length) return I.queue.shift();
+  const r = I.b.findIndex((b, i) => b.retired && !b.out && i !== I.non);
+  if (r >= 0) { I.b[r].retired = false; return r; }
+  return -1;
+}
+let overEndFlag = false;
+function finishBall(o) { overEndFlag = applyBall(o); setState('result'); }
+function afterResult() {
+  const I = cur(); stumpsHit = null; timeScale = 1;
+  if (I.done) {
+    if (M.mode !== 'smash' && M.cur === 0) {
+      const t = I.runs + 1;
+      M.inn.push(newInnings(I.bowl, I.bat, t)); M.cur = 1;
+      banner('INNINGS BREAK', M.teams[I.bowl].name + ' need ' + t + ' off ' + M.overs * BPO, '#ff3d6e');
+      setState('break'); return;
+    }
+    endMatch(); return;
+  }
+  if (overEndFlag) startOver(); else { setState('await_bowl'); }
+}
+
+// ================= main update =================
+const LINES = {
+  six: ['Into the crowd! Somebody get that ball back!', 'Out of the stadium. Out of the postcode!', 'Massive! The bowler is checking his life choices.', 'KABOOM! Row Z says thank you.', 'Pure timing. Pure violence. Lovely.'],
+  four: ['Bisected the gap. Four!', 'Races away to the rope!', 'Didn\'t need to hit that hard. Did anyway.', 'Fielder gave chase, rope won.'],
+  caught: ['Straight down his throat! Gone!', 'Tried to go big, found a fielder instead.', 'Up, up… and into safe hands. Out!', 'Skied it! Caught!'],
+  dropped: ['DROPPED! Butterfingers!', 'Put down! That could cost them.', 'Hands like a colander. Dropped!'],
+  bowled: ['Timber! Stumps everywhere!', 'Missed it, the stumps didn\'t. Bowled!', 'Cleaned up! Middle stump cartwheeling!'],
+  dot: ['Dot ball. Bowler wins that one.', 'Nothing doing.', 'Beaten! Swing and a miss.', 'Left alone. Patience. Or panic.'],
+  run: ['Pushed into the gap for {r}.', 'Quick running, {r} taken.', 'Worked away for {r}.'],
+  block: ['Solid defence.', 'Blocked. Boring but alive.']
+};
+const line = (k, r) => pick(LINES[k]).replace('{r}', r + (r === 1 ? ' run' : ' runs'));
+
+function update(dt) {
+  st += dt;
+  const I = M && cur();
+  switch (state) {
+    case 'overstart':
+      walkHome(dt, 12);
+      if (st > 2.0) { setState('await_bowl'); }
+      break;
+    case 'await_bowl': {
+      walkHome(dt, 10);
+      const side = bowlTeam().side;
+      if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over));
+      else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
+      else if (side === 'remote' && remoteBowl) { const m = remoteBowl; remoteBowl = null; applyRemoteBowl(m); }
+      if (localBats() && side !== 'remote') hint(I.balls < 2 ? 'HOLD & DRAG TO AIM · LET GO TO SWING' : '');
+      break;
+    }
+    case 'runup': {
+      const u = clamp(st / 1.15, 0, 1), f = fielders[5];
+      f.x = 0.7; f.y = lerp(-24, -10.4, u); f.pose = u < 0.8 ? 'run' : 'bowl'; f.e = (u - 0.8) / 0.4; f.face = 0;
+      if (Math.floor(st * 6) !== Math.floor((st - dt) * 6)) sfx('step');
+      if (u >= 1) {
+        setState('delivery');
+        if (batTeam().side === 'bot') botPlan = SIM.botShot(D, striker(), bowlerP(), fielders, needInfo());
+      }
+      break;
+    }
+    case 'delivery': deliveryUpdate(dt); break;
+    case 'hit': hitUpdate(dt); break;
+    case 'result':
+      walkHome(dt, 4);
+      if (st > 1.3) afterResult();
+      break;
+    case 'break':
+      if (st > 2.6) beginInnings();
+      break;
+  }
+}
+function needInfo() {
+  const I = cur(); if (!I.target) return null;
+  const left = M.overs * BPO - I.balls; return { runs: I.target - I.runs, balls: left, rpb: (I.target - I.runs) / Math.max(1, left) };
+}
+function deliveryUpdate(dt) {
+  const I = cur(), f = fielders[5];
+  f.e = 0.5 + st * 2; f.pose = st < 0.25 ? 'bowl' : 'run'; f.y = lerp(f.y, -7.5, 1 - Math.exp(-dt * 2)); if (st > 0.6) { f.pose = 'idle'; f.face = null; }
+  const side = batTeam().side;
+  // bot batter
+  if (side === 'bot' && botPlan && !swung && st >= D.T + botPlan.dt - 0.13) { swung = true; swingT = now; sfx('woosh'); if (botPlan.tier !== 'miss') pending = { tier: botPlan.tier, dt: botPlan.dt, aim: botPlan.aim }; }
+  // remote batter result
+  if (side === 'remote') {
+    if (remoteRes && remoteRes.launch && st >= D.T - 0.05) {
+      const r = remoteRes; remoteRes = null; swung = true; swingT = now - 0.12;
+      startHit(SIM.simulate(r.launch.p0, r.launch.v, r.launch.tier, fielders, { kind: r.kind, runs: r.runs, dist: r.dist }), r.launch.big);
+      return;
+    }
+    if (remoteRes && !remoteRes.launch && st > D.T + 0.1) {
+      const r = remoteRes; remoteRes = null;
+      if (r.out) bowledFx(); else dotFx(r.swung);
+      finishBall({ runs: 0, out: !!r.out }); return;
+    }
+    if (st > D.T + 0.45) { st = D.T + 0.45; resultWait += dt; if (resultWait > 8) { hint('Waiting for opponent…'); } }
+    return;
+  }
+  if (pending && st >= Math.min(D.T + Math.max(0, pending.dt), D.T + 0.25)) { const p = pending; pending = null; doLaunch(p.tier, p.dt, p.aim); return; }
+  const b = SIM.ballAt(D, st);
+  if (!pending && b.y >= STUMPS_Y && D.onStumps && !stumpsHit) {
+    bowledFx(); if (room && localBats()) room.send('res', { out: true });
+    finishBall({ runs: 0, out: true }); return;
+  }
+  if (st > D.T + 0.45) {
+    dotFx(swung); if (room && localBats()) room.send('res', { out: false, swung });
+    finishBall({ runs: 0, out: false });
+  }
+}
+function bowledFx() {
+  stumpsHit = { t: now, dir: Math.sign(SIM.ballAt(D, D.T).x || 1) }; sfx('stumps'); shake(0.25);
+  comic(pick(['TIMBER!', 'BOWLED!', 'CLEANED UP!']), '#ff3d3d', 64, true); ticker(line('bowled'));
+}
+function dotFx(sw) { if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); ticker(line('dot')); sfx('catch'); }
+
+function hitUpdate(dt) {
+  const h = HIT, t = st;
+  if (timeScale < 1 && t > 0.5) timeScale = Math.min(1, timeScale + dt * 2.5);
+  const b = SIM.hitBallPos(h, t, fielders);
+  if (h.big && b.z > 0.2 && (h.fielder < 0 || t < h.path[h.ti].t)) trail.push({ x: b.x, y: b.y, z: b.z });
+  const i = Math.min(h.path.length - 1, Math.floor(t * 60));
+  if (h.path[i] && h.path[i].bounce && !hitFlags['b' + i]) { hitFlags['b' + i] = 1; sfx('bounce'); }
+  // bowler follow-through
+  const bw = fielders[5]; if (bw.pose !== 'sad') bw.pose = 'idle';
+  if (h.fielder >= 0) {
+    const fl = fielders[h.fielder], s = h.path[h.ti], rc = fl.role === 'keeper' ? 0.08 : SIM.REACTION;
+    if (t > rc) {
+      const u = clamp((t - rc) / Math.max(0.01, h.tReq - rc), 0, 1), reach = fl.role === 'keeper' ? 2.4 : 1.7, dd = Math.hypot(s.x - fl.sx, s.y - fl.sy);
+      const k = dd > reach ? (dd - reach * 0.6) / dd : 0;
+      fl.x = lerp(fl.sx, fl.sx + (s.x - fl.sx) * k, u); fl.y = lerp(fl.sy, fl.sy + (s.y - fl.sy) * k, u);
+      fl.face = Math.atan2(s.x - fl.sx, s.y - fl.sy);
+      if (u < 1) fl.pose = 'run'; else if (t < s.t + 0.4) fl.pose = h.margin < 0.25 && fl.role !== 'keeper' ? 'dive' : 'catch';
+    }
+    if (t >= s.t && !hitFlags.event) {
+      hitFlags.event = 1;
+      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pick(['CAUGHT!', 'GONE!', 'OUT!']), '#ff3d3d', 66, true); ticker(line('caught')); hitFlags.catchPose = 1; }
+      else if (h.kind === 'dropped') { sfx('ooh'); comic('BUTTERFINGERS!', '#ff9f1c', 46, true); ticker(line('dropped')); hitFlags.sad = 1; }
+      else sfx('catch');
+    }
+    if (hitFlags.catchPose && t > s.t + 0.4) fl.pose = 'cheer';
+    if (hitFlags.sad && t > s.t + 0.4) fl.pose = 'sad';
+  } else if (h.chaser != null && h.cross >= 0) {
+    const fl = fielders[h.chaser], c = h.path[h.cross];
+    if (t > SIM.REACTION) { const dx = c.x - fl.x, dy = c.y - fl.y, d = Math.hypot(dx, dy); if (d > 2) { fl.x += dx / d * 7.5 * dt; fl.y += dy / d * 7.5 * dt; fl.pose = 'run'; fl.face = Math.atan2(dx, dy); } else fl.pose = 'sad'; }
+  }
+  if (h.cross >= 0 && t >= h.path[h.cross].t && !hitFlags.cross) {
+    hitFlags.cross = 1;
+    if (h.kind === 'six') {
+      shake(0.35); sfx('crowd'); crowdCheer(1);
+      comic(pick(['KABOOM!', 'KAPOW!', 'SMAAASH!', 'BOOM!', 'WHAM!']), '#ffe14a', 80, true);
+      if (h.dist) setTimeout(() => comic(h.dist + 'm', '#fff', 38, false, '52%', true), 250);
+      fielders[5].pose = 'sad'; ticker(line('six'));
+    } else if (h.kind === 'four') {
+      shake(0.12); sfx('crowd'); crowdCheer(0.5);
+      comic(pick(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!']), '#6ee7ff', 58, true); ticker(line('four'));
+    }
+  }
+  if (h.kind === 'six' && h.land >= 0 && t >= h.path[h.land].t && !hitFlags.land) { hitFlags.land = 1; const L = h.path[h.land]; burstConfetti(L.x, L.y, 2, 160, 7); }
+  if (t >= h.end) {
+    const out = h.kind === 'caught';
+    if (h.kind === 'run') {
+      if (h.tier === 'block') ticker(line('block'));
+      else if (h.runs > 0) { ticker(line('run', h.runs)); comic('+' + h.runs, '#fff', 34, false, '45%', true); }
+      else ticker(line('dot'));
+    }
+    const fpl = h.fielder >= 0 ? fielders[h.fielder].pl : null;
+    finishBall({ runs: out ? 0 : h.runs, out, catcher: out ? fpl : null, fielder: !out && fpl ? fpl : null, dist: h.kind === 'six' ? h.dist : 0 });
+    trailA = 0.999;
+  }
+}
+
+// ================= remote (room) =================
+function applyRemoteBowl(m) {
+  const I = cur();
+  if (I.curBowler !== m.bowler || fielders.length < 6 || JSON.stringify(I.homes) !== JSON.stringify(m.homes)) {
+    const newOver = I.curBowler !== m.bowler;
+    I.curBowler = m.bowler; I.homes = m.homes; placeFielders(I); updateHUD();
+    if (newOver) banner('OVER ' + (I.over + 1), bowlerP().name + (I.over < PP_OVERS ? ' · POWERPLAY' : ''), I.over < PP_OVERS ? '#ff3d6e' : '#111');
+  }
+  hint('');
+  startDelivery(m.D);
+}
+
+// ================= view building =================
+function buildView(dt) {
+  const v = { field: [], bat: [], ball: null, cam: 'menu' };
+  if (!M) {
+    v.cam = 'menu';
+    v.field = menuFielders; v.bat = [{ x: BAT.x, y: BAT.y, pose: 'bat' }, { x: -0.9, y: -10.3, pose: 'idle', face: 0.4 }];
+    return v;
+  }
+  const I = cur();
+  v.field = fielders.map(f => ({ x: f.x, y: f.y, pose: f.pose, e: f.e, face: f.face }));
+  // batters
+  let prog = 0; const runs = HIT && (HIT.kind === 'run' || HIT.kind === 'dropped') ? HIT.runs : 0;
+  if (state === 'hit' && runs) prog = clamp((st - (HIT.kind === 'dropped' ? HIT.path[HIT.ti].t : 0.2)) / 1.4, 0, runs);
+  const runY = (a, b) => { if (prog >= runs) return runs % 2 ? b : a; const k = Math.floor(prog), fr = prog - k; return k % 2 === 0 ? lerp(a, b, fr) : lerp(b, a, fr); };
+  const running = prog > 0 && prog < runs;
+  let pose = 'bat', e = 0;
+  if (swingT >= 0 && (state === 'delivery' || state === 'hit' || state === 'result') && (now - swingT) < 1.2) { pose = 'swing'; e = clamp((now - swingT) / 0.32, 0, 1); }
+  else if (ptr && ptr.mode === 'bat') e = 0.6;
+  if (running) pose = 'run';
+  if (HIT && HIT.kind === 'six' && (state === 'hit' && st > 0.6 || state === 'result')) pose = 'cheer';
+  if (HIT && HIT.kind === 'caught' && state === 'result') pose = 'sad';
+  if (stumpsHit && state === 'result') pose = 'sad';
+  const sY = prog > 0 ? runY(BAT.y, -10.3) : BAT.y, nY = prog > 0 ? runY(-10.3, BAT.y) : -10.3;
+  v.bat.push({ x: prog > 0 ? 0.9 : BAT.x, y: sY, pose, e, face: running ? (Math.floor(prog) % 2 ? 0 : Math.PI) : null });
+  v.bat.push({ x: -0.9, y: nY, pose: running ? 'run' : 'idle', face: running ? (Math.floor(prog) % 2 ? Math.PI : 0) : 0.4 });
+  // ball
+  if (state === 'delivery' && D) v.ball = SIM.ballAt(D, st);
+  else if ((state === 'hit' || state === 'result') && HIT) { v.ball = SIM.hitBallPos(HIT, state === 'hit' ? st : HIT.end, fielders); if (HIT.kind === 'six' && state === 'result') v.ball = null; }
+  else if (state === 'result' && D) v.ball = SIM.ballAt(D, D.T + 0.45);
+  if (state === 'runup' && fielders[5]) { const f = fielders[5]; v.ball = { x: f.x + 0.25, y: f.y + 0.1, z: 1.0 + (f.e > 0 ? f.e * 1.2 : 0) }; }
+  // stumps
+  if (stumpsHit) v.stumps = { e: now - stumpsHit.t, dir: stumpsHit.dir };
+  v.trail = trail; v.trailA = trailA;
+  if (ptr && ptr.mode === 'bat') v.aim = aimFrom(ptr);
+  if (localBowls() && state === 'await_bowl' && bowlTarget) v.target = bowlTarget;
+  // camera
+  if (state === 'overstart' || state === 'break') v.cam = 'field';
+  else if ((state === 'hit' || state === 'result') && HIT) {
+    v.cam = 'chase';
+    const b = v.ball || SIM.hitBallPos(HIT, HIT.end, fielders), d = { x: HIT.v0.x, y: HIT.v0.y }, n = Math.hypot(d.x, d.y) || 1;
+    v.chase = { ball: b || { x: BAT.x, y: BAT.y, z: 0 }, dir: { x: d.x / n, y: d.y / n } };
+  } else v.cam = localBats() || !localBowls() ? 'bat' : 'bowl';
+  return v;
+}
+const menuFielders = SIM.makeField(0).map(h => ({ x: h.x, y: h.y, pose: 'idle' })).concat([{ x: 0, y: 14.2, pose: 'crouch' }, { x: 0.9, y: -12, pose: 'idle', face: 0 }]);
+
+// ================= loop =================
+function frame(tReal) {
+  const rdt = Math.min(0.05, Math.max(0, (tReal - lastReal) / 1000)); lastReal = tReal;
+  const dt = rdt * timeScale; now += dt;
+  if (M && state !== 'end') update(dt);
+  if (trailA > 0 && trailA < 1) trailA = Math.max(0, trailA - rdt * 0.6);
+  render(buildView(dt), now, rdt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(t => { lastReal = t; frame(t); });
+
+// ================= HUD / FX =================
+function ticker(s) { $('ticker').textContent = s; }
+function hint(s) { $('hint').textContent = s || ''; }
+let fx_ = [];
+function comic(text, color, size, burst, top, small) {
+  const el = document.createElement('div'); el.className = 'fx' + (small ? ' small' : '');
+  const sz = Math.min(size, innerWidth * 0.16 * size / 60);
+  el.style.top = top || '38%';
+  el.innerHTML = (burst ? '<div class="b" style="background-color:' + (color === '#ffe14a' ? '#ff3d6e' : '#ffe14a') + '"></div>' : '') + '<div class="t" style="font-size:' + sz + 'px;color:' + color + '">' + text + '</div>';
+  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 1500);
+}
+function banner(a, s, col) {
+  const el = document.createElement('div'); el.className = 'banner';
+  el.style.background = col || '#111';
+  el.innerHTML = '<div class="a">' + a + '</div>' + (s ? '<div class="s">' + s + '</div>' : '');
+  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2300);
+}
+let timingTO = 0;
+function showTiming(tierN, dt) {
+  const ms = Math.round(Math.abs(dt) * 1000);
+  const map = { perfect: ['PERFECT', '#ffe14a'], good: ['GOOD', '#7CFF8A'], ok: [dt < 0 ? 'EARLY' : 'LATE', '#ffb347'], edge: ['EDGED · ' + (dt < 0 ? 'EARLY' : 'LATE'), '#ff6b6b'], miss: [dt < 0 ? 'WAY TOO EARLY' : 'WAY TOO LATE', '#ff6b6b'], block: ['BLOCK', '#cfd8d3'] };
+  const [txt, col] = map[tierN], el = $('timing');
+  el.textContent = txt + (tierN === 'block' ? '' : ' · ' + (dt < 0 ? '-' : '+') + ms + 'ms');
+  el.style.color = col; el.style.opacity = 1;
+  clearTimeout(timingTO); timingTO = setTimeout(() => el.style.opacity = 0, 1300);
+}
+function updateHUD() {
+  if (!M) return;
+  const I = cur(), bt = batTeam(), bw = bowlTeam();
+  $('score').textContent = I.runs + '/' + I.wkts;
+  $('overs').textContent = bt.name + ' · ' + Math.floor(I.balls / BPO) + '.' + (I.balls % BPO) + ' / ' + M.overs + ' ov';
+  const n = needInfo();
+  $('need').textContent = n ? (n.runs > 0 ? 'Need ' + n.runs + ' off ' + n.balls : '') : (M.mode !== 'smash' ? 'First innings' : '');
+  $('pp').style.display = I.over < PP_OVERS && !I.done ? 'block' : 'none';
+  const s = I.b[I.striker], ns = I.b[I.non];
+  $('batters').innerHTML = '<div class="on">🏏 ' + bt.players[I.striker].name + ' ' + s.runs + ' (' + s.balls + ')</div><div>' + bt.players[I.non].name + ' ' + ns.runs + ' (' + ns.balls + ')</div>';
+  if (I.curBowler >= 0) { const f = I.fig[I.curBowler] || { balls: 0, runs: 0, wkts: 0 }; $('bowlerLine').textContent = '⚾ ' + bw.players[I.curBowler].name + ' ' + f.wkts + '-' + f.runs + ' (' + Math.floor(f.balls / 6) + '.' + f.balls % 6 + ')'; }
+  else $('bowlerLine').textContent = '';
+  $('balls').innerHTML = I.overBalls.map(b => '<span class="' + (b === 'W' ? 'w' : b === '6' ? 's6' : b === '4' ? 's4' : b === '0' ? 'd' : '') + '">' + (b === '0' ? '•' : b) + '</span>').join('');
+}
+
+// ================= cards UI =================
+const ICON = { BAT: '🏏', WK: '🧤', AR: '⚡', FAST: '🔥', SPIN: '🌀' };
+function cardHTML(p, extra) {
+  const o = ovr(p);
+  return '<div class="pc ' + tier(o) + ' ' + (extra || '') + '" data-id="' + p.id + '"><div class="top"><div><div class="ovr">' + o + '</div><div class="role">' + p.role + '</div></div><div class="sil">' + ICON[p.role] + '</div></div><div class="nm">' + p.name + '</div><div class="at">' +
+    ATTRS.map(k => '<div><b>' + Math.floor(p.s[k]) + '</b>' + attrLabel(p, k) + '</div>').join('') + '</div></div>';
+}
+let squadSel = [];
+function openSquad() {
+  squadSel = profile.squad.slice(); renderSquad(); show('squadScr');
+}
+function renderSquad() {
+  const order = ['BAT', 'WK', 'AR', 'FAST', 'SPIN'];
+  const pool = profile.pool.slice().sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || ovr(b) - ovr(a));
+  $('cards').innerHTML = pool.map(p => { const i = squadSel.indexOf(p.id); return cardHTML(p, i >= 0 ? 'sel' : '').replace('</div></div></div>', '</div></div>' + (i >= 0 ? '<div class="ord">' + (i + 1) + '</div>' : '') + '</div>'); }).join('');
+  $('cards').querySelectorAll('.pc').forEach(c => c.onclick = () => {
+    const id = c.dataset.id, i = squadSel.indexOf(id);
+    if (i >= 0) squadSel.splice(i, 1); else if (squadSel.length < 6) squadSel.push(id);
+    renderSquad();
+  });
+  const prob = squadProblem(squadSel.map(id => profile.pool.find(p => p.id === id)));
+  $('squadMsg').textContent = prob || '✓ Squad ready · ' + Math.round(squadSel.reduce((s, id) => s + ovr(profile.pool.find(p => p.id === id)), 0) / 6) + ' team rating';
+  $('squadMsg').style.color = prob ? '#e8323c' : '#1fbf5f';
+  $('saveSquad').disabled = !!prob;
+}
+$('openSquad').onclick = () => openSquad();
+$('saveSquad').onclick = () => { profile.squad = squadSel.slice(); saveProfile(profile); show('menu'); refreshMenu(); };
+
+function showBowlerPicker(I, cb) {
+  const t = M.teams[I.bowl], el = eligibleBowlers(I);
+  let list = el.length ? el : t.players.map((p, i) => i).filter(i => canBowl(t.players[i]) && i !== I.lastBowler);
+  const idx = t.players.map((p, i) => i).sort((a, b) => t.players[b].s.BWL - t.players[a].s.BWL);
+  $('pickList').innerHTML = idx.map(i => { const p = t.players[i];
+    if (!canBowl(p)) return '';
+    const f = I.fig[i] || { balls: 0, runs: 0, wkts: 0 }, ok = list.includes(i);
+    return '<div class="pc mini ' + tier(ovr(p)) + (ok ? '' : ' dis') + '" data-i="' + i + '"><div class="ovr">' + Math.floor(p.s.BWL) + '</div><div class="nm">' + p.name + '<br><small>' + ROLE_NAME[p.role] + ' · ' + attrLabel(p, 'BWL') + ' ' + Math.floor(p.s.BWL) + ' · ACC ' + Math.floor(p.s.ACC) + '</small></div><div>' + Math.floor(f.balls / 6) + ' ov<br>' + f.wkts + '-' + f.runs + '</div></div>';
+  }).join('');
+  $('pickList').querySelectorAll('.pc').forEach(c => c.onclick = () => { hideAll(true); cb(+c.dataset.i); });
+  show('pickScr', true);
+}
+
+// ================= menus =================
+function hideAll(keepHud) { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); if (!keepHud) { $('bowlbar').classList.add('hide'); } }
+function show(id, keep) { hideAll(keep); $(id).classList.add('show'); }
+document.querySelectorAll('.oversSel span').forEach(s => s.onclick = () => { oversSetting = +s.dataset.ov; document.querySelectorAll('.oversSel span').forEach(x => x.classList.toggle('on', x === s)); });
+function refreshMenu() {
+  const r = profile.record;
+  const sq = squadOf(profile);
+  $('record').textContent = 'Squad rating ' + (sq.length ? Math.round(sq.reduce((s, p) => s + ovr(p), 0) / sq.length) : '-') + ' · vs Bot W' + r.w + ' L' + r.l + (r.t ? ' T' + r.t : '');
+}
+function mySquadOrPrompt() {
+  const sq = squadOf(profile);
+  if (squadProblem(sq)) { openSquad(); return null; }
+  return sq;
+}
+function botLevel() { const sq = squadOf(profile); const avg = sq.reduce((s, p) => s + ovr(p), 0) / Math.max(1, sq.length); return Math.round(clamp((avg - 62) + profile.record.w * 0.5 - profile.record.l * 0.3, -6, 14)); }
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  audioUnlock();
+  const mode = b.dataset.mode, sq = mySquadOrPrompt(); if (!sq) return;
+  const myName = profile.name || 'You';
+  if (mode === 'smash') startMatch('smash', [team(myName, sq, 'human', 0), team('Bot XI', botSquad(botLevel()), 'bot', 1)], 0, oversSetting);
+  if (mode === 'bot') {
+    const teams = [team(myName, sq, 'human', 0), team('Bot XI', botSquad(botLevel()), 'bot', 1)];
+    const won = Math.random() < 0.5;
+    show('tossScr');
+    $('tossTitle').textContent = won ? 'YOU WON THE TOSS!' : 'BOT WON THE TOSS';
+    if (won) { $('tossText').textContent = 'What do you want to do?'; $('tossBtns').style.display = ''; $('tossBat').onclick = () => startMatch('bot', teams, 0, oversSetting); $('tossBowl').onclick = () => startMatch('bot', teams, 1, oversSetting); }
+    else { const bat = Math.random() < 0.5; $('tossText').textContent = 'Bot chose to ' + (bat ? 'bat' : 'bowl') + ' first.'; $('tossBtns').style.display = 'none'; setTimeout(() => startMatch('bot', teams, bat ? 1 : 0, oversSetting), 1600); }
+  }
+  if (mode === 'room') { show('roomScr'); $('pname').value = profile.name || ''; $('roomStatus').textContent = ''; $('roomCode').textContent = ''; $('shareRoom').style.display = 'none'; }
+});
+$('quit').onclick = e => { e.stopPropagation(); if (confirm('Quit this match?')) toMenu(); };
+function toMenu() {
+  if (room) { try { room.send('bye', {}); } catch (e) {} room.leave(); room = null; }
+  M = null; state = 'menu'; HIT = null; D = null; fielders = []; trail = []; stumpsHit = null; timeScale = 1;
+  $('hud').classList.add('hide'); $('quit').classList.add('hide'); hint(''); ticker('');
+  setTeams(0x2f6bff, 0xffe14a, 0x1fbf5f, 0xe8323c);
+  show('menu'); refreshMenu(); renderLB('lbMenu');
+}
+$('toMenu').onclick = toMenu;
+$('roomBack').onclick = () => { if (room) { room.leave(); room = null; } show('menu'); };
+
+// ================= end of match =================
+function endMatch() {
+  setState('end'); hint('');
+  const I0 = M.inn[0], I1 = M.inn[1];
+  let title, sub = '';
+  const human = M.teams.findIndex(t => t.side === 'human');
+  if (M.mode === 'smash') { title = I0.wkts >= MAX_WKTS ? 'ALL OUT!' : 'INNINGS OVER'; sub = 'vs Bot XI · ' + M.overs + ' overs'; }
+  else {
+    const winner = I1.runs >= I1.target ? I1.bat : I1.runs === I1.target - 1 ? -1 : I1.bowl;
+    title = winner < 0 ? 'TIED!' : winner === human ? 'YOU WIN!' : (M.mode === 'room' ? M.teams[winner].name + ' WINS' : 'BOT WINS');
+    if (winner >= 0) sub = winner === I1.bat ? M.teams[winner].name + ' won by ' + (MAX_WKTS - I1.wkts) + ' wkts' : M.teams[winner].name + ' won by ' + (I1.target - 1 - I1.runs) + ' runs';
+    if (M.mode === 'bot') { if (winner < 0) profile.record.t++; else if (winner === human) profile.record.w++; else profile.record.l++; }
+    if (winner === human) { crowdCheer(1); burstConfetti(0, 0, 3, 300, 12); }
+  }
+  // progression for my players
+  const ups = progress(profile, M.stats);
+  const H = M.inn.find(I => I.bat === human) || I0;
+  $('endTitle').textContent = title;
+  $('endScore').textContent = M.mode === 'smash' ? I0.runs + '/' + I0.wkts : M.inn.map(I => I.runs + '/' + I.wkts).join('  v  ');
+  $('endSub').textContent = sub;
+  const sr = H.balls ? Math.round(H.runs / H.balls * 100) : 0;
+  $('stats').innerHTML = [['SIXES', H.sixes], ['FOURS', H.fours], ['STRIKE RATE', sr], ['LONGEST', H.longest ? H.longest + 'm' : '-'], ['PERFECTS', H.perfects], ['OVERS', Math.floor(H.balls / 6) + '.' + H.balls % 6]].map(([k, v]) => '<div><b>' + v + '</b>' + k + '</div>').join('');
+  $('ups').innerHTML = ups.length ? ups.slice(0, 14).map(u => '<span>▲ ' + u.name.split(' ')[0] + ' ' + u.k + ' ' + u.v + '</span>').join('') : '<span style="background:#999">No stat gains this time. Keep grinding!</span>';
+  $('postBox').style.display = M.mode === 'smash' ? '' : 'none';
+  $('name').value = profile.name || '';
+  $('submit').disabled = false; $('submit').textContent = 'POST';
+  M.posted = false;
+  saveProfile(profile);
+  $('again').style.display = M.mode === 'room' ? 'none' : '';
+  show('endScr', true);
+  if (M.mode === 'smash') renderLB('lbOver');
+  M.lastMode = M.mode;
+}
+$('again').onclick = () => { const mode = M ? M.mode : 'smash'; toMenu(); document.querySelector('[data-mode="' + mode + '"]').click(); };
+
+// ================= leaderboard =================
+const LB = {
+  on: !!(CFG.supabaseUrl && CFG.supabaseKey),
+  h() { return { apikey: CFG.supabaseKey, Authorization: 'Bearer ' + CFG.supabaseKey, 'Content-Type': 'application/json' }; },
+  local() { try { return JSON.parse(localStorage.getItem('sixes_local') || '[]'); } catch (e) { return []; } },
+  async top() {
+    if (!this.on) return this.local();
+    const r = await fetch(CFG.supabaseUrl + '/rest/v1/sixes_scores?select=name,score,wickets,sixes&order=score.desc,created_at.asc&limit=10', { headers: this.h() });
+    if (!r.ok) throw new Error('lb ' + r.status); return r.json();
+  },
+  async submit(e) {
+    const loc = this.local(); loc.push(e); loc.sort((a, b) => b.score - a.score); localStorage.setItem('sixes_local', JSON.stringify(loc.slice(0, 10)));
+    if (!this.on) return;
+    const r = await fetch(CFG.supabaseUrl + '/rest/v1/sixes_scores', { method: 'POST', headers: { ...this.h(), Prefer: 'return=minimal' }, body: JSON.stringify(e) });
+    if (!r.ok) throw new Error('post ' + r.status);
+  }
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function renderLB(id) {
+  const el = $(id);
+  el.innerHTML = '<h3>' + (LB.on ? 'QUICK SMASH · GLOBAL TOP 10' : 'YOUR BEST') + '</h3><ol><li class="muted">loading…</li></ol>';
+  try {
+    const rows = await LB.top();
+    el.querySelector('ol').innerHTML = rows.length ? rows.slice(0, 10).map((r, i) => '<li><span>' + (i + 1) + '. ' + esc(r.name) + '</span><span>' + r.score + '/' + r.wickets + ' · ' + r.sixes + '×6</span></li>').join('') : '<li class="muted">No scores yet. Be the first legend.</li>';
+  } catch (e) { el.querySelector('ol').innerHTML = '<li class="muted">Leaderboard offline right now.</li>'; }
+}
+$('submit').onclick = async () => {
+  if (!M || M.posted) return;
+  const I = M.inn[0], name = $('name').value.trim().slice(0, 16) || 'Anonymous';
+  profile.name = name; saveProfile(profile);
+  $('submit').disabled = true; $('submit').textContent = '…';
+  try { await LB.submit({ name, score: I.runs, wickets: I.wkts, sixes: I.sixes, balls: Math.max(1, I.balls) }); M.posted = true; $('submit').textContent = 'POSTED!'; }
+  catch (e) { $('submit').disabled = false; $('submit').textContent = 'RETRY'; }
+  renderLB('lbOver');
+};
+$('share').onclick = async () => {
+  const I = M ? M.inn[0] : null; if (!I) return;
+  const txt = M.mode === 'smash' ? 'I smashed ' + I.runs + '/' + I.wkts + ' with ' + I.sixes + ' sixes in SIXES 🏏💥 Beat that:' : $('endTitle').textContent + ' ' + $('endScore').textContent + ' in SIXES 🏏 Play me:';
+  const url = location.href.split('#')[0].split('?')[0];
+  try { if (navigator.share) await navigator.share({ title: 'SIXES', text: txt, url }); else { await navigator.clipboard.writeText(txt + ' ' + url); $('share').textContent = 'COPIED!'; setTimeout(() => $('share').textContent = 'SHARE', 1500); } } catch (e) {}
+};
+
+// ================= rooms =================
+function roomStatus(s, ok) { $('roomStatus').textContent = s; $('roomStatus').style.color = ok ? '#1fbf5f' : '#e8323c'; }
+async function enterRoom(code, host) {
+  const sq = mySquadOrPrompt(); if (!sq) return;
+  if (!LB.on) { roomStatus('Online rooms need Supabase config.'); return; }
+  me.name = ($('pname').value.trim() || 'Player').slice(0, 16); profile.name = me.name; saveProfile(profile);
+  roomStatus('Connecting…', true);
+  try { room = await joinRoom(CFG, code, me); }
+  catch (e) { roomStatus('Could not connect (' + e.message + ').'); room = null; return; }
+  room.host = host; room.code = code; room.peerHello = null; room.overs = oversSetting;
+  $('roomCode').textContent = code; $('shareRoom').style.display = '';
+  roomStatus(host ? 'Room ready. Send the code to your mate…' : 'Joined. Waiting for host…', true);
+  const hello = () => room.send('hello', { name: me.name, squad: sq });
+  room.on('peer', () => { hello(); });
+  room.on('hello', d => {
+    if (!room.peerHello) hello();
+    room.peerHello = d;
+    roomStatus(d.name + ' is here!', true);
+    if (room.host && !room.started) {
+      room.started = true;
+      const hostBats = Math.random() < 0.5;
+      room.send('start', { overs: room.overs, hostBats, hostSquad: sq, hostName: me.name });
+      setTimeout(() => beginRoomMatch(hostBats, sq, me.name, d.squad, d.name, room.overs), 400);
+    }
+  });
+  room.on('start', d => { if (room.host || room.started) return; room.started = true; beginRoomMatch(d.hostBats, d.hostSquad, d.hostName, sq, me.name, d.overs); });
+  room.on('bowl', d => { remoteBowl = d; });
+  room.on('res', d => { remoteRes = d; });
+  room.on('left', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } else roomStatus('Opponent left.'); });
+  room.on('bye', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } });
+  hello();
+}
+function beginRoomMatch(hostBats, hostSquad, hostName, guestSquad, guestName, overs) {
+  const host = room.host;
+  const teams = [team(hostName, hostSquad, host ? 'human' : 'remote', 0), team(guestName, guestSquad, host ? 'remote' : 'human', 1)];
+  banner('TOSS', (hostBats ? hostName : guestName) + ' bats first', '#ff3d6e');
+  startMatch('room', teams, hostBats ? 0 : 1, overs);
+}
+$('createRoom').onclick = () => { audioUnlock(); if (room) { room.leave(); room = null; } enterRoom(makeCode(), true); };
+$('joinRoom').onclick = () => { audioUnlock(); const c = $('joinCode').value.trim().toUpperCase(); if (c.length !== 4) { roomStatus('Enter the 4-letter code.'); return; } if (room) { room.leave(); room = null; } enterRoom(c, false); };
+$('shareRoom').onclick = async () => {
+  const url = location.href.split('#')[0].split('?')[0] + '?room=' + room.code, txt = 'Play me in SIXES 🏏 Room code ' + room.code + ':';
+  try { if (navigator.share) await navigator.share({ title: 'SIXES room', text: txt, url }); else { await navigator.clipboard.writeText(txt + ' ' + url); $('shareRoom').textContent = 'COPIED!'; } } catch (e) {}
+};
+// deep link ?room=CODE
+const qCode = new URLSearchParams(location.search).get('room');
+if (qCode) { show('roomScr'); $('joinCode').value = qCode.toUpperCase().slice(0, 4); $('pname').value = profile.name || ''; roomStatus('Enter your name and hit JOIN.', true); }
+
+refreshMenu(); renderLB('lbMenu');
+if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
+
+// test hook
+window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };

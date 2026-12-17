@@ -1,0 +1,22 @@
+# SIXES 🏏💥
+
+6-a-side 3D stick cricket in the browser. A patiHash prototype.
+
+**Play:** https://prantoverse.github.io/sixes/
+
+- **Quick Smash** – bat 6 overs, post to the global leaderboard
+- **vs Bot** – toss, bat/bowl, chase a target
+- **Custom Room** – 1v1 online with a 4-letter room code (Supabase Realtime)
+- **My Squad** – 10-player pool (2 BAT, 2 WK, 2 AR, 2 FAST, 2 SPIN), pick 6 (1 keeper + 2 bowlers min). FIFA-style cards; stats grow as you play.
+
+Rules: powerplay overs 1–2 (max 2 fielders outside the ring), bowlers max 2 overs, batters retire at 31, 5 wickets all out.
+
+## Stack
+Plain ES modules + three.js from CDN, no build step. `js/sim.js` (physics + AI), `js/render.js` (three.js), `js/data.js` (squads/progression), `js/net.js` (rooms), `js/main.js` (game flow).
+
+## Setup
+1. `config.js` holds the Supabase URL + publishable key (safe in the browser; RLS protects the table).
+2. Run `supabase.sql` once in the Supabase SQL editor.
+3. Serve the folder statically (GitHub Pages works).
+
+All players are fictional.
