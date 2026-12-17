@@ -145,3 +145,11 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 #ringT{width:40px;height:40px;border:3px solid rgba(124,255,138,.9);box-shadow:0 0 8px rgba(124,255,138,.7)}
 #ringS{border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.5)}
 #assistMenu{font-size:16px;padding:4px 14px}
+#tbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);width:min(380px,78vw);height:22px;z-index:3;pointer-events:none;opacity:0;transition:opacity .15s}
+#tbar.on{opacity:1}
+#tzones{position:absolute;inset:0;border:3px solid #101a4a;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.5);overflow:visible}
+#tsweet{position:absolute;top:-3px;bottom:-3px;border:2px solid #fff;border-radius:6px;box-shadow:0 0 10px #1fe05a}
+#tsweet span{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+#tmark{position:absolute;top:-7px;bottom:-7px;width:6px;margin-left:-3px;background:#fff;border:2px solid #101a4a;border-radius:3px}
+#tmark.hit{background:#ffe14a;box-shadow:0 0 10px #ffe14a}
+@media (max-width:600px){#tbar{left:12px;transform:none;width:calc(100vw - 118px)}}

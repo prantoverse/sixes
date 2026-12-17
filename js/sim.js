@@ -163,10 +163,16 @@ export function botDelivery(bowler, over, scatterMul) {
 
 // ---------- batting ----------
 // returns tier from timing error dt (s)
+// half-widths (seconds) of each timing zone around the perfect moment
+export function timingZones(D, batter, bowler, assistMul = 1) {
+  const w = D.win * fx.windowMul(batter) * fx.bowlerPressure(bowler) * assistMul;
+  return { perfect: 0.055 * w, good: 0.11 * w, ok: 0.165 * w, edge: 0.225 * w };
+}
 export function timingTier(dt, D, batter, bowler, defend, assistMul = 1) {
   const w = D.win * fx.windowMul(batter) * fx.bowlerPressure(bowler) * assistMul;
   const a = Math.abs(dt);
-  let tier = a <= 0.045 * w ? 'perfect' : a <= 0.095 * w ? 'good' : a <= 0.15 * w ? 'ok' : a <= 0.21 * w ? 'edge' : 'miss';
+  const Z = timingZones(D, batter, bowler, assistMul);
+  let tier = a <= Z.perfect ? 'perfect' : a <= Z.good ? 'good' : a <= Z.ok ? 'ok' : a <= Z.edge ? 'edge' : 'miss';
   if (defend && tier !== 'miss') tier = a <= 0.2 * w ? 'block' : 'edge';
   return tier;
 }

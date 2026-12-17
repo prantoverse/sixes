@@ -201,7 +201,8 @@ function aimFrom(p) {
 function humanSwing(aim, tAt) {
   swung = true; swingT = now; swingAim = { theta: aim.theta, loft: aim.loft, block: aim.defend };
   const dt = ((tAt != null ? tAt : gameNow()) - stateT0) - D.T;
-  const tier = SIM.timingTier(dt, D, striker(), bowlerP(), aim.defend, profile.assist !== false ? 1.2 : 1);
+  const tier = SIM.timingTier(dt, D, striker(), bowlerP(), aim.defend, assistMul());
+  lastSwingDt = dt;
   showTiming(tier, dt); sfx('woosh');
   if (tier !== 'miss') pending = { tier, dt, aim };
 }
@@ -621,7 +622,7 @@ function frame(tReal) {
   if (trailA > 0 && trailA < 1) trailA = Math.max(0, trailA - rdt * 0.6);
   render(buildView(dt), now, rdt);
   if ((miniT += rdt) > 0.08) { miniT = 0; drawMini(); }
-  timingRing();
+  timingRing(); timingBar();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(t => { lastReal = t; frame(t); });
@@ -675,12 +676,34 @@ function updateHUD() {
   $('balls').innerHTML = I.overBalls.map(b => '<span class="' + (b === 'W' ? 'w' : b === '6' ? 's6' : b === '4' ? 's4' : b === '0' ? 'd' : b[0] === 'W' || b[0] === 'N' ? 'x' : '') + '">' + (b === '0' ? '•' : b) + '</span>').join('');
 }
 // ---------- timing ring (batting guide): closes on the bat at the perfect moment ----------
+const assistMul = () => profile.assist !== false ? 1.3 : 1;
+let lastSwingDt = null, tbarKey = null;
+function timingBar() {
+  const bar = $('tbar');
+  const on = M && profile.assist !== false && localBats() && D && (state === 'delivery' || (state === 'hit' || state === 'result') && lastSwingDt != null);
+  if (!on) { bar.classList.remove('on'); if (state !== 'delivery') lastSwingDt = null; return; }
+  const A = 0.6, B = 0.3, span = A + B, Z = SIM.timingZones(D, striker(), bowlerP(), assistMul());
+  const pos = dt => clamp((dt + A) / span * 100, 0, 100);
+  const key = D.T + ':' + Z.perfect;
+  if (tbarKey !== key) {
+    tbarKey = key;
+    const s = [['#55606e', -A], ['#e8323c', -Z.edge], ['#ffb347', -Z.ok], ['#9be77a', -Z.good], ['#1fe05a', -Z.perfect], ['#9be77a', Z.perfect], ['#ffb347', Z.good], ['#e8323c', Z.ok], ['#55606e', Z.edge]];
+    let g = []; for (let i = 0; i < s.length; i++) { const a = pos(s[i][1]), b = i + 1 < s.length ? pos(s[i + 1][1]) : 100; g.push(s[i][0] + ' ' + a + '%', s[i][0] + ' ' + b + '%'); }
+    $('tzones').style.background = 'linear-gradient(90deg,' + g.join(',') + ')';
+    $('tsweet').style.left = pos(-Z.perfect) + '%'; $('tsweet').style.width = (pos(Z.perfect) - pos(-Z.perfect)) + '%';
+  }
+  const dt = swung && lastSwingDt != null ? lastSwingDt : (state === 'delivery' ? st - D.T : null);
+  if (dt == null) { bar.classList.remove('on'); return; }
+  $('tmark').style.left = pos(dt) + '%';
+  $('tmark').classList.toggle('hit', swung && lastSwingDt != null);
+  bar.classList.add('on');
+}
 function timingRing() {
   const on = M && profile.assist !== false && localBats() && state === 'delivery' && D && !swung && st > D.T - 0.7 && st < D.T + 0.2;
   const T = $('ringT'), S = $('ringS');
   if (!on) { T.style.opacity = S.style.opacity = 0; return; }
   const c = SIM.ballAt(D, D.T), [x, y] = worldToScreen(c.x, CONTACT_Y, Math.max(0.5, c.z));
-  const left = D.T - st, r = 20 + Math.max(0, left) * 190, perfect = Math.abs(left) < 0.045 * D.win * 1.2;
+  const left = D.T - st, r = 20 + Math.max(0, left) * 190, perfect = Math.abs(left) < SIM.timingZones(D, striker(), bowlerP(), assistMul()).perfect;
   T.style.left = S.style.left = x + 'px'; T.style.top = S.style.top = y + 'px';
   S.style.width = S.style.height = (r * 2) + 'px';
   T.style.opacity = 1; S.style.opacity = left < -0.05 ? 0 : 1;
