@@ -105,7 +105,7 @@ function botPickBowler(I) {
 function startOver() {
   const I = cur(), side = bowlTeam().side;
   if (side === 'bot') { I.curBowler = botPickBowler(I); beginOver(); }
-  else if (side === 'human') showBowlerPicker(I, i => { I.curBowler = i; beginOver(); });
+  else if (side === 'human') { setState('picking'); showBowlerPicker(I, i => { I.curBowler = i; beginOver(); }); }   // idle state: don't rebuild the picker every frame
   else { setState('await_bowl'); hint('Waiting for opponent to bowl…'); }
 }
 function beginOver(homes) {
@@ -744,7 +744,8 @@ function showBowlerPicker(I, cb) {
     const f = I.fig[i] || { balls: 0, runs: 0, wkts: 0 }, ok = list.includes(i);
     return '<div class="pc mini ' + tier(ovr(p)) + (ok ? '' : ' dis') + '" data-i="' + i + '"><div class="ovr">' + Math.floor(p.s.BWL) + '</div><div class="nm">' + p.name + '<br><small>' + BOWL_NAME[bowlTag(p)] + ' · ' + attrLabel(p, 'BWL') + ' ' + Math.floor(p.s.BWL) + ' · ACC ' + Math.floor(p.s.ACC) + '</small></div><div>' + Math.floor(f.balls / 6) + ' ov<br>' + f.wkts + '-' + f.runs + '</div></div>';
   }).join('');
-  $('pickList').querySelectorAll('.pc').forEach(c => c.onclick = () => { hideAll(true); cb(+c.dataset.i); });
+  let picked = false;
+  $('pickList').querySelectorAll('.pc').forEach(c => c.onclick = () => { if (picked) return; picked = true; hideAll(true); cb(+c.dataset.i); });
   show('pickScr', true);
 }
 
