@@ -822,7 +822,34 @@ function mySquadOrPrompt() {
 function botLevel() { const sq = squadOf(profile); const avg = sq.reduce((s, p) => s + ovr(p), 0) / Math.max(1, sq.length); return Math.round(clamp((avg - 62) + profile.record.w * 0.5 - profile.record.l * 0.3, -6, 14)); }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   audioUnlock();
-  const mode = b.dataset.mode, sq = mySquadOrPrompt(); if (!sq) return;
+  const mode = b.dataset.mode, sq0 = mySquadOrPrompt(); if (!sq0) return;
+  chooseOrder(sq0, sq => startMode(mode, sq));
+});
+// ---------- batting order before every match ----------
+function chooseOrder(sq, done) {
+  let order = sq.map(p => p.id), fresh = false;
+  const draw = () => {
+    $('orderList').innerHTML = sq.slice().sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99)).map(p => {
+      const n = order.indexOf(p.id);
+      return '<div class="pc mini ' + tier(ovr(p)) + '" data-id="' + p.id + '"><div class="ovr">' + (n >= 0 ? n + 1 : '–') + '</div><div class="nm">' + p.name + '<br><small>' + ROLE_NAME[p.role] + ' · ' + batTag(p) + ' · TIM ' + Math.floor(p.s.TIM) + ' · POW ' + Math.floor(p.s.POW) + ' · PLC ' + Math.floor(p.s.PLC) + '</small></div><div class="bo">' + ovr(p) + '</div></div>';
+    }).join('');
+    $('orderList').querySelectorAll('.pc').forEach(c => c.onclick = () => {
+      if (!fresh) { order = []; fresh = true; }
+      if (!order.includes(c.dataset.id)) order.push(c.dataset.id);
+      draw();
+    });
+    $('orderGo').disabled = order.length !== 6;
+    $('orderSub').textContent = fresh && order.length < 6 ? 'Tap #' + (order.length + 1) + ' (' + (6 - order.length) + ' left)' : 'Tap players in the order they bat · openers first';
+  };
+  $('orderReset').onclick = () => { order = []; fresh = true; draw(); };
+  $('orderGo').onclick = () => {
+    if (order.length !== 6) return;
+    profile.squad = order.slice(); saveProfile(profile);
+    hideAll(); done(order.map(id => sq.find(p => p.id === id)));
+  };
+  show('orderScr'); draw();
+}
+function startMode(mode, sq) {
   const myName = profile.name || 'You';
   if (mode === 'smash') startMatch('smash', [team(myName, sq, 'human', 0), team('Bot XI', botSquad(botLevel()), 'bot', 1)], 0, oversSetting);
   if (mode === 'bot') {
@@ -833,7 +860,7 @@ document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
     });
   }
   if (mode === 'room') { show('roomScr'); $('pname').value = profile.name || ''; $('roomStatus').textContent = ''; $('roomCode').textContent = ''; $('shareRoom').style.display = 'none'; }
-});
+}
 $('quit').onclick = e => { e.stopPropagation(); if (confirm('Quit this match?')) toMenu(); };
 function toMenu() {
   if (room) { try { room.send('bye', {}); } catch (e) {} room.leave(); room = null; }

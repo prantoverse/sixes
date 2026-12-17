@@ -156,3 +156,4 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 .fx.withsub{animation-duration:2.2s}
 .fx .sl{position:relative;z-index:2;margin:18px auto 0;display:inline-block;max-width:min(86vw,520px);white-space:normal;background:#fff;color:#111;border:3px solid #111;border-radius:16px;padding:6px 14px;font:800 15px 'Nunito',sans-serif;box-shadow:4px 4px 0 #111;transform:rotate(-2deg)}
 .fx .sl::before{content:'';position:absolute;top:-12px;left:28px;border:8px solid transparent;border-bottom-color:#111}
+.pc.mini .bo{font-family:Bangers,Impact,sans-serif;font-size:20px;opacity:.75}
