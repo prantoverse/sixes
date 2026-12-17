@@ -1,5 +1,5 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround } from './render.js';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen } from './render.js';
 import * as SIM from './sim.js';
 import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js';
 import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js';
@@ -36,6 +36,7 @@ function sfx(k) {
   if (k === 'woosh') noise(t, 0.18, 0.15, 'bandpass', 1200, 2);
   if (k === 'step') noise(t, 0.04, 0.08, 'lowpass', 400);
 }
+function setAssist(v) { profile.assist = v; saveProfile(profile); $('assistBtn').classList.toggle('off', !v); $('assistBtn').title = 'Batting guide ' + (v ? 'ON' : 'OFF'); const m = $('assistMenu'); if (m) m.textContent = 'Batting guide: ' + (v ? 'ON' : 'OFF'); }
 $('mute').onclick = e => { e.stopPropagation(); audioUnlock(); AU.muted = !AU.muted; $('mute').textContent = AU.muted ? '🔇' : '🔊'; };
 
 // ================= state =================
@@ -150,7 +151,7 @@ function walkHome(dt, sp) {
     else { f.pose = f.role === 'keeper' ? 'crouch' : 'idle'; f.face = null; }
   }
 }
-function snapHome() { for (let i = 0; i < 5; i++) { fielders[i].x = fielders[i].hx; fielders[i].y = fielders[i].hy; } }
+function snapHome() { for (let i = 0; i < 5; i++) { const f = fielders[i]; f.x = f.hx; f.y = f.hy; f.face = null; f.pose = f.role === 'keeper' ? 'crouch' : 'idle'; } }
 
 // ================= bowling =================
 function startDelivery(d) {
@@ -199,7 +200,7 @@ function aimFrom(p) {
 function humanSwing(aim, tAt) {
   swung = true; swingT = now; swingAim = { theta: aim.theta, loft: aim.loft, block: aim.defend };
   const dt = ((tAt != null ? tAt : gameNow()) - stateT0) - D.T;
-  const tier = SIM.timingTier(dt, D, striker(), bowlerP(), aim.defend);
+  const tier = SIM.timingTier(dt, D, striker(), bowlerP(), aim.defend, profile.assist !== false ? 1.2 : 1);
   showTiming(tier, dt); sfx('woosh');
   if (tier !== 'miss') pending = { tier, dt, aim };
 }
@@ -378,10 +379,10 @@ function update(dt) {
     case 'await_bowl': {
       walkHome(dt, 10);
       const side = bowlTeam().side;
+      if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'HOLD & DRAG TO AIM · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
       if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
       else if (side === 'remote' && remoteBowl) { const m = remoteBowl; remoteBowl = null; applyRemoteBowl(m); }
-      if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'HOLD & DRAG TO AIM · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
       break;
     }
     case 'runup': {
@@ -573,6 +574,14 @@ function buildView(dt) {
   v.trail = trail; v.trailA = trailA;
   if (ptr && ptr.mode === 'bat') v.aim = aimFrom(ptr);
   if (localBowls() && state === 'await_bowl') v.target = bowlTarget || kbTarget;
+  if (localBats() && D && (state === 'delivery' || state === 'runup')) {
+    v.batZoom = true;
+    v.ballBig = profile.assist !== false ? 2.1 : 1.6;
+    if (profile.assist !== false && state === 'delivery' && st < D.T + 0.1) {
+      const pts = []; for (let t = Math.max(0, st); t <= D.T + 0.12; t += 0.03) pts.push(SIM.ballAt(D, t));
+      v.guide = { pts, bounce: st < D.t1 + 0.15 ? { x: D.bx, y: D.by } : null };
+    }
+  }
   // camera
   if (state === 'overstart' || state === 'break') v.cam = 'field';
   else if ((state === 'hit' || state === 'result') && HIT) {
@@ -592,6 +601,7 @@ function frame(tReal) {
   if (trailA > 0 && trailA < 1) trailA = Math.max(0, trailA - rdt * 0.6);
   render(buildView(dt), now, rdt);
   if ((miniT += rdt) > 0.08) { miniT = 0; drawMini(); }
+  timingRing();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(t => { lastReal = t; frame(t); });
@@ -643,6 +653,18 @@ function updateHUD() {
   if (I.curBowler >= 0) { const p = bw.players[I.curBowler], f = I.fig[I.curBowler] || { balls: 0, runs: 0, wkts: 0 }; $('bw').innerHTML = '<div class="av" style="background:' + wc + '">' + initials(p.name) + '</div><span class="nm">' + short(p.name) + '</span><span class="tag">' + bowlTag(p) + '</span><span class="fig">' + f.wkts + '-' + f.runs + ' <small>(' + Math.floor(f.balls / 6) + '.' + f.balls % 6 + ')</small></span>'; }
   else $('bw').innerHTML = '';
   $('balls').innerHTML = I.overBalls.map(b => '<span class="' + (b === 'W' ? 'w' : b === '6' ? 's6' : b === '4' ? 's4' : b === '0' ? 'd' : b[0] === 'W' || b[0] === 'N' ? 'x' : '') + '">' + (b === '0' ? '•' : b) + '</span>').join('');
+}
+// ---------- timing ring (batting guide): closes on the bat at the perfect moment ----------
+function timingRing() {
+  const on = M && profile.assist !== false && localBats() && state === 'delivery' && D && !swung && st > D.T - 0.7 && st < D.T + 0.2;
+  const T = $('ringT'), S = $('ringS');
+  if (!on) { T.style.opacity = S.style.opacity = 0; return; }
+  const c = SIM.ballAt(D, D.T), [x, y] = worldToScreen(c.x, CONTACT_Y, Math.max(0.5, c.z));
+  const left = D.T - st, r = 20 + Math.max(0, left) * 190, perfect = Math.abs(left) < 0.045 * D.win * 1.2;
+  T.style.left = S.style.left = x + 'px'; T.style.top = S.style.top = y + 'px';
+  S.style.width = S.style.height = (r * 2) + 'px';
+  T.style.opacity = 1; S.style.opacity = left < -0.05 ? 0 : 1;
+  S.style.borderColor = perfect ? '#7CFF8A' : left > 0.12 ? '#ffffff' : '#ffe14a';
 }
 // ---------- minimap (bottom right): live field, tap to open the full map ----------
 let miniT = 0;
@@ -991,6 +1013,10 @@ $('shareRoom').onclick = async () => {
 const qCode = new URLSearchParams(location.search).get('room');
 if (qCode) { show('roomScr'); $('joinCode').value = qCode.toUpperCase().slice(0, 4); $('pname').value = profile.name || ''; roomStatus('Enter your name and hit JOIN.', true); }
 
+$('assistBtn').onclick = e => { e.stopPropagation(); setAssist(profile.assist === false); };
+$('assistMenu').onclick = () => setAssist(profile.assist === false);
+addEventListener('keydown', e => { if (e.code === 'KeyG') setAssist(profile.assist === false); });
+setAssist(profile.assist !== false);
 refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 

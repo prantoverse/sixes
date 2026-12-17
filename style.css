@@ -139,3 +139,9 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 #bowlbar{bottom:calc(env(safe-area-inset-bottom) + 76px)!important}
 #hint{bottom:calc(env(safe-area-inset-bottom) + 140px)!important}
 @media (max-width:600px){#sbBot{max-width:calc(100vw - 128px);left:calc(50% - 50px)}#sbBot .cell{padding:3px 7px 3px 5px;gap:4px}#sbBot .nm{font-size:13px}#sbBot .fig{font-size:13px}#sbBot .av{width:20px;height:20px;font-size:10px}#sbBot #b2{display:none}#miniWrap{width:84px;height:84px}#ticker{padding:3px 96px 3px 10px;text-align:left}}
+#assistBtn{position:fixed;right:94px;top:calc(env(safe-area-inset-top) + 10px);background:rgba(16,26,74,.85);border:2px solid #e8eef8;border-radius:8px;color:#fff;font-size:15px;width:36px;height:32px;z-index:4}
+#assistBtn.off{opacity:.45;filter:grayscale(1)}
+#ringT,#ringS{position:fixed;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:2;opacity:0}
+#ringT{width:40px;height:40px;border:3px solid rgba(124,255,138,.9);box-shadow:0 0 8px rgba(124,255,138,.7)}
+#ringS{border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.5)}
+#assistMenu{font-size:16px;padding:4px 14px}

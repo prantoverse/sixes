@@ -142,7 +142,7 @@ function animCrowd(t) {
 
 // ---------- dynamic objects ----------
 export const sticks = { field: [], bat: [], ump: null };
-let ball, ballShadow, stumpsBat = [], bailsBat = [], trailLine, trailGlow, aimLine, targetMark, confetti, confettiData = [];
+let ball, ballShadow, stumpsBat = [], bailsBat = [], trailLine, trailGlow, aimLine, guideLine, bounceMark, targetMark, confetti, confettiData = [];
 const lineMats = [];
 function buildDynamic() {
   for (let i = 0; i < 6; i++) sticks.field.push(new Player(scene, { jersey: 0x2f6bff, trim: 0xffe14a, gloves: i === 4, keeper: i === 4, pads: i === 4, helmet: i === 4 ? 0x2f6bff : null }));
@@ -168,6 +168,9 @@ function buildDynamic() {
   const mk = (w, color, opacity, dashed) => { const m = new LineMaterial({ color, linewidth: w, transparent: true, opacity, dashed: !!dashed, dashSize: 0.8, gapSize: 0.5, depthWrite: false, worldUnits: false }); lineMats.push(m); const l = new Line2(new LineGeometry(), m); l.visible = false; l.frustumCulled = false; scene.add(l); return l; };
   trailGlow = mk(16, 0xff3d6e, 0.35); trailLine = mk(6, 0xffe14a, 1);
   aimLine = mk(5, 0x6ee7ff, 0.95, true);
+  guideLine = mk(3, 0xffffff, 0.55, true);
+  bounceMark = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.26, 24), new THREE.MeshBasicMaterial({ color: 0xff3d6e, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+  bounceMark.rotation.x = -Math.PI / 2; bounceMark.visible = false; scene.add(bounceMark);
   targetMark = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.52, 28), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
   targetMark.rotation.x = -Math.PI / 2; targetMark.visible = false; scene.add(targetMark);
   // confetti
@@ -216,7 +219,9 @@ function camTargets(view, t) {
   const portrait = W / H < 0.75;
   switch (view.cam) {
     // broadcast: long lens, high behind the bowler, looking down the pitch
-    case 'bat': tmpP.copy(V(0.1, -34, 10.5)); tmpL.copy(V(0, 5.5, 0.4)); return portrait ? 25 : 16;
+    case 'bat': tmpP.copy(V(0.1, -34, 10.5));
+      if (view.batZoom) { tmpL.copy(V(0, 7.5, 0.6)); return portrait ? 17 : 11; }   // TV zooms in as the bowler delivers
+      tmpL.copy(V(0, 5.5, 0.4)); return portrait ? 25 : 16;
     case 'bowl': tmpP.copy(V(0.1, -36, 11)); tmpL.copy(V(0, 3.5, 0.3)); return portrait ? 28 : 18;
     case 'field': tmpP.copy(V(0, -62, 52)); tmpL.copy(V(0, 4, 0)); return portrait ? 62 : 44;
     case 'chase': {
@@ -272,6 +277,8 @@ export function render(view, t, dt) {
     for (let i = 0; i <= 20; i++) { const u = i / 20; pts.push({ x: BAT.x + Math.sin(a.theta) * len * u, y: BAT.y - Math.cos(a.theta) * len * u, z: 0.15 + a.loft * len * 0.3 * Math.sin(Math.PI * u) }); }
     setLine(aimLine, pts); aimLine.material.color.setHex(a.defend ? 0xffffff : a.loft > 0 ? 0xffb347 : 0x6ee7ff);
   } else aimLine.visible = false;
+  if (view.guide) { setLine(guideLine, view.guide.pts); if (view.guide.bounce) { bounceMark.visible = true; bounceMark.position.copy(V(view.guide.bounce.x, view.guide.bounce.y, 0.03)); } else bounceMark.visible = false; }
+  else { guideLine.visible = false; bounceMark.visible = false; }
   if (view.target) { targetMark.visible = true; targetMark.position.copy(V(view.target.x, view.target.y, 0.03)); const p = 1 + Math.sin(t * 8) * 0.12; targetMark.scale.set(p, p, p); }
   else targetMark.visible = false;
   animConfetti(dt); animCrowd(t);

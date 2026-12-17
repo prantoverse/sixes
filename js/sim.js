@@ -163,8 +163,8 @@ export function botDelivery(bowler, over, scatterMul) {
 
 // ---------- batting ----------
 // returns tier from timing error dt (s)
-export function timingTier(dt, D, batter, bowler, defend) {
-  const w = D.win * fx.windowMul(batter) * fx.bowlerPressure(bowler);
+export function timingTier(dt, D, batter, bowler, defend, assistMul = 1) {
+  const w = D.win * fx.windowMul(batter) * fx.bowlerPressure(bowler) * assistMul;
   const a = Math.abs(dt);
   let tier = a <= 0.045 * w ? 'perfect' : a <= 0.095 * w ? 'good' : a <= 0.15 * w ? 'ok' : a <= 0.21 * w ? 'edge' : 'miss';
   if (defend && tier !== 'miss') tier = a <= 0.2 * w ? 'block' : 'edge';
