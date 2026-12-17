@@ -112,3 +112,9 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:
 #meter{position:relative;width:min(320px,80vw);height:22px;border:3px solid #111;border-radius:12px;background:linear-gradient(90deg,#1fbf5f 0%,#ffe14a 62%,#ff9f1c 88%);box-shadow:3px 3px 0 #111;overflow:hidden}
 #meter .zone{position:absolute;right:0;top:0;bottom:0;width:8%;background:repeating-linear-gradient(45deg,#e8323c 0 6px,#a8141c 6px 12px)}
 #needle{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2px;background:#111;box-shadow:0 0 0 2px #fff}
+.coinWrap{perspective:600px;height:110px;display:grid;place-items:center;margin:6px 0}
+.coin{width:90px;height:90px;position:relative;transform-style:preserve-3d}
+.coin .face{position:absolute;inset:0;border-radius:50%;border:5px solid #111;display:grid;place-items:center;font-family:Bangers,Impact,sans-serif;font-size:48px;backface-visibility:hidden;box-shadow:inset 0 0 0 6px rgba(255,255,255,.4)}
+.coin .h{background:#ffe14a}.coin .t{background:#c9d2dc;transform:rotateY(180deg)}
+.coin.spin{animation:coinspin 1.3s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes coinspin{0%{transform:translateY(0) rotateY(0)}40%{transform:translateY(-60px) rotateY(1080deg)}100%{transform:translateY(0) rotateY(var(--end))}}

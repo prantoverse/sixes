@@ -691,11 +691,10 @@ document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   if (mode === 'smash') startMatch('smash', [team(myName, sq, 'human', 0), team('Bot XI', botSquad(botLevel()), 'bot', 1)], 0, oversSetting);
   if (mode === 'bot') {
     const teams = [team(myName, sq, 'human', 0), team('Bot XI', botSquad(botLevel()), 'bot', 1)];
-    const won = Math.random() < 0.5;
-    show('tossScr');
-    $('tossTitle').textContent = won ? 'YOU WON THE TOSS!' : 'BOT WON THE TOSS';
-    if (won) { $('tossText').textContent = 'What do you want to do?'; $('tossBtns').style.display = ''; $('tossBat').onclick = () => startMatch('bot', teams, 0, oversSetting); $('tossBowl').onclick = () => startMatch('bot', teams, 1, oversSetting); }
-    else { const bat = Math.random() < 0.5; $('tossText').textContent = 'Bot chose to ' + (bat ? 'bat' : 'bowl') + ' first.'; $('tossBtns').style.display = 'none'; setTimeout(() => startMatch('bot', teams, bat ? 1 : 0, oversSetting), 1600); }
+    coinToss('Call it!', true, (won, done) => {
+      if (won) tossChoose(c => startMatch('bot', teams, c === 'bat' ? 0 : 1, oversSetting));
+      else { const bat = Math.random() < 0.5; tossResult('BOT WON THE TOSS', 'Bot chose to ' + (bat ? 'bat' : 'bowl') + ' first.', () => startMatch('bot', teams, bat ? 1 : 0, oversSetting)); }
+    });
   }
   if (mode === 'room') { show('roomScr'); $('pname').value = profile.name || ''; $('roomStatus').textContent = ''; $('roomCode').textContent = ''; $('shareRoom').style.display = 'none'; }
 });
@@ -805,19 +804,65 @@ async function enterRoom(code, host) {
     if (!room.peerHello) hello();
     room.peerHello = d;
     roomStatus(d.name + ' is here!', true);
-    if (room.host && !room.started) {
-      room.started = true;
-      const hostBats = Math.random() < 0.5;
-      room.send('start', { overs: room.overs, hostBats, hostSquad: sq, hostName: me.name });
-      setTimeout(() => beginRoomMatch(hostBats, sq, me.name, d.squad, d.name, room.overs), 400);
+    if (room.host && !room.tossed) {
+      // host flips the coin; the guest calls it, like a visiting captain
+      room.tossed = true;
+      room.send('toss', { coin: Math.random() < 0.5 ? 'H' : 'T' });
+      coinToss(d.name + ' is calling…', false);
     }
   });
+  const go = hostBats => { if (room.started) return; room.started = true; room.send('start', { overs: room.overs, hostBats, hostSquad: sq, hostName: me.name }); setTimeout(() => beginRoomMatch(hostBats, sq, me.name, room.peerHello.squad, room.peerHello.name, room.overs), 400); };
+  room.on('toss', d => { if (room.host) return; room.coin = d.coin; coinToss('Call it!', true, null, d.coin); });
+  room.on('call', d => {   // host: guest called
+    if (!room.host) return;
+    spinCoin(d.coin);
+    const guestWon = d.call === d.coin;
+    setTimeout(() => {
+      if (guestWon) tossResult(room.peerHello.name + ' WON THE TOSS', 'Waiting for their choice…');
+      else tossChoose(c => go(c === 'bat'), 'YOU WON THE TOSS!');
+    }, 1400);
+  });
+  room.on('choice', d => { if (room.host) go(!d.bat); });
   room.on('start', d => { if (room.host || room.started) return; room.started = true; beginRoomMatch(d.hostBats, d.hostSquad, d.hostName, sq, me.name, d.overs); });
   room.on('bowl', d => { remoteBowl = d; });
   room.on('res', d => { remoteRes = d; });
   room.on('left', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } else roomStatus('Opponent left.'); });
   room.on('bye', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } });
   hello();
+}
+// ---------- coin toss ----------
+function spinCoin(face) {
+  const c = $('coin'); c.classList.remove('spin'); void c.offsetWidth;
+  c.style.setProperty('--end', (1800 + (face === 'T' ? 180 : 0)) + 'deg'); c.classList.add('spin');
+}
+// call=true shows HEADS/TAILS. cb(won) for local tosses; forcedCoin for room guests
+function coinToss(text, call, cb, forcedCoin) {
+  show('tossScr'); $('tossTitle').textContent = 'TOSS'; $('tossText').textContent = text;
+  $('tossCall').style.display = call ? '' : 'none'; $('tossBtns').style.display = 'none'; $('tossGo').style.display = 'none';
+  $('coin').classList.remove('spin'); $('coin').style.transform = '';
+  const pickCall = myCall => {
+    $('tossCall').style.display = 'none';
+    const coin = forcedCoin || (Math.random() < 0.5 ? 'H' : 'T');
+    spinCoin(coin); sfx('woosh');
+    if (room && forcedCoin) room.send('call', { call: myCall, coin });
+    setTimeout(() => {
+      const won = myCall === coin;
+      $('tossText').textContent = (coin === 'H' ? 'Heads' : 'Tails') + '!';
+      if (room && forcedCoin) { if (won) tossChoose(c => { room.send('choice', { bat: c === 'bat' }); tossResult('YOU WON THE TOSS!', 'Starting…'); }, 'YOU WON THE TOSS!'); else tossResult('YOU LOST THE TOSS', 'Waiting for their choice…'); }
+      else if (cb) cb(won);
+    }, 1400);
+  };
+  $('callH').onclick = () => pickCall('H'); $('callT').onclick = () => pickCall('T');
+}
+function tossChoose(cb, title) {
+  $('tossTitle').textContent = title || 'YOU WON THE TOSS!'; $('tossText').textContent = 'Bat or bowl first?';
+  $('tossBtns').style.display = ''; $('tossGo').style.display = 'none';
+  $('tossBat').onclick = () => { $('tossBtns').style.display = 'none'; cb('bat'); };
+  $('tossBowl').onclick = () => { $('tossBtns').style.display = 'none'; cb('bowl'); };
+}
+function tossResult(title, text, onGo) {
+  $('tossTitle').textContent = title; $('tossText').textContent = text; $('tossBtns').style.display = 'none';
+  $('tossGo').style.display = onGo ? '' : 'none'; if (onGo) $('tossGo').onclick = onGo;
 }
 function beginRoomMatch(hostBats, hostSquad, hostName, guestSquad, guestName, overs) {
   const host = room.host;
