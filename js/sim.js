@@ -246,7 +246,9 @@ export function simulate(p0, v0, tier, fielders, forced) {
     const fl = fielders[best.f];
     if (best.s.air) {
       const sp = Math.hypot(path[Math.max(0, best.i - 1)].x - best.s.x, path[Math.max(0, best.i - 1)].y - best.s.y) * 60;
-      const p = (fl.role === 'keeper' ? 0.6 : best.margin > 0.6 ? 0.92 : best.margin > 0.25 ? 0.75 : 0.42) + fx.catchBonus(fl.pl) - Math.max(0, sp - 18) * 0.025;
+      // regulation catches stick; only hard, last-second chances go down
+      const base = fl.role === 'keeper' ? 0.88 : best.margin > 0.6 ? 0.97 : best.margin > 0.25 ? 0.91 : 0.72;
+      const p = clamp(base + fx.catchBonus(fl.pl) - Math.min(0.2, Math.max(0, sp - 24) * 0.015), 0.4, 0.98);
       res.kind = Math.random() < p ? 'caught' : 'dropped';
       res.runs = res.kind === 'dropped' ? (Math.random() < 0.6 ? 1 : 0) : 0;
     } else {
