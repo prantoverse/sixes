@@ -736,8 +736,19 @@ const WK_STREAK = {
   4: ['FOUR IN FOUR!', ['Bowler na, eita to bulldozer 🚜', 'Batting team bari jacche, gari dakao 🚐']],
   5: ['FIVE IN FIVE!', ['Puro team bari ja, bhaat kha 🍚', 'Record book-e naam uthlo! 📖']]
 };
+const XTRA_STREAK = {
+  2: ['DUI TA TANA!', ['Bowler ki free-te run dicche? 🎁', 'Mama tumi bowler na donor? 💸', 'Umpire er haat byatha shuru 💪']],
+  3: ['TIN TA TANA!!', ['Wide er dokan khule bosheche 🏪', 'Ei rate-e to batting-i lagbe na 😂', 'Captain matha-y haat diye boshe ase 🤦']],
+  4: ['EXTRAS PARTY!', ['Run-er Eid mubarak! 🎉', 'Umpire ekhon gym kore ashche, haat dui ta ekdom fit 🏋️', 'Bowler ke ekta GPS kine dao keu 🛰️']]
+};
 function streaks(I, fig, o) {
-  if (o.extra === 'wd') return;                      // wides don't break a streak
+  fig.xStreak = o.extra ? (fig.xStreak || 0) + 1 : 0;   // wides / no-balls in a row from this bowler
+  if (fig.xStreak >= 2) {
+    const n = fig.xStreak, [t, subs] = XTRA_STREAK[Math.min(n, 4)];
+    setTimeout(() => { banner(n > 4 ? n + ' TANA EXTRAS!' : t, pick(subs), '#ff9f1c'); sfx('ooh'); }, 1100);
+    ticker(n + (o.extra === 'wd' ? ' wides' : ' extras') + ' in a row! ' + pick(['Gift er pore gift!', 'Free runs, free runs!', 'Batting team chill korche 😎']));
+  }
+  if (o.extra === 'wd') return;                      // wides don't break the six/wicket streaks
   I.sixStreak = o.runs === 6 ? (I.sixStreak || 0) + 1 : 0;
   fig.wStreak = o.out ? (fig.wStreak || 0) + 1 : 0;
   const n6 = I.sixStreak, nw = fig.wStreak;
