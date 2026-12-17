@@ -247,18 +247,18 @@ function aimFromKeys(shift, ks = keys) {
   const vx = (l ? 1 : 0) - (r ? 1 : 0), vy = u ? 1 : d ? -1 : 0;   // screen-left = +x in the TV view
   let theta = Math.atan2(vx, vy);
   if (d && !l && !r) theta = -150 * DEG * SIM.hand(striker());       // plain DOWN = glance fine on the leg side
-  return { theta: clamp(theta, -150 * DEG, 150 * DEG), loft: shift ? 0.9 : 0, defend: false };
+  // no modifier keys: UP means go aerial (alone = straight, with ←/→ = over cover / midwicket)
+  return { theta: clamp(theta, -150 * DEG, 150 * DEG), loft: u ? 0.9 : 0, defend: false };
 }
 addEventListener('keydown', e => {
   if (!M || e.repeat) return;
   const k = KEYMAP[e.code];
   if (k || e.code === 'Space') e.preventDefault();
   if (k) { keys.add(k); if (kbPending) tapKeys.add(k); }
-  if (e.key === 'Shift') keys.add('shift');
   if (localBats() && state === 'delivery' && !swung && !kbPending && (k || e.code === 'Space')) {
     // timing is taken now; direction a few ms later so diagonals (two keys) register
-    const tAt = gameNow(), sh = e.shiftKey || keys.has('shift'); kbPending = true; tapKeys = new Set(keys);
-    setTimeout(() => { kbPending = false; if (state === 'delivery' && !swung) humanSwing(aimFromKeys(sh || keys.has('shift'), tapKeys), tAt); }, 45);
+    const tAt = gameNow(); kbPending = true; tapKeys = new Set(keys);
+    setTimeout(() => { kbPending = false; if (state === 'delivery' && !swung) humanSwing(aimFromKeys(false, tapKeys), tAt); }, 45);
     return;
   }
   if (localBowls() && state === 'await_bowl') {
@@ -268,7 +268,7 @@ addEventListener('keydown', e => {
     if (e.code === 'Space') { if (meterOn) lockMeter(); else startMeter(); }
   }
 });
-addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys.delete(k); if (e.key === 'Shift') keys.delete('shift'); });
+addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
 function kbMoveTarget(dt) {
   if (!kbTarget || !(localBowls() && state === 'await_bowl') || meterOn) return;
   const sp = 4 * dt;
@@ -372,7 +372,7 @@ function update(dt) {
       if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
       else if (side === 'remote' && remoteBowl) { const m = remoteBowl; remoteBowl = null; applyRemoteBowl(m); }
-      if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'HOLD & DRAG TO AIM · LET GO TO SWING' : 'ARROWS/WASD TO HIT · SHIFT = LOFT · SPACE = BLOCK') : '');
+      if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'HOLD & DRAG TO AIM · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
       break;
     }
     case 'runup': {

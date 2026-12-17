@@ -15,7 +15,7 @@ Extras: stop the speed meter in the red = overstep **no ball** (+1, free hit nex
 ## Controls
 | | Touch | Keyboard |
 |---|---|---|
-| Bat | drag toward where you want it, let go to swing (long drag = loft, tap = block) | ↑↓←→ / WASD at the right moment (two keys = diagonal), Shift = loft, Space = block |
+| Bat | drag toward where you want it, let go to swing (long drag = loft, tap = block) | ↑/W = lofted (↑+←/→ = over cover/midwicket), ←/→/↓ = along the ground, Space = block |
 | Bowl | pick delivery + swing, drag the target, let go, tap to stop the meter | ←→↑↓ / WASD aim, 1–4 delivery, Q/E in/out-swing, Space start/stop meter |
 
 ## Stack
