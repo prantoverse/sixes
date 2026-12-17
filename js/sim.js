@@ -202,7 +202,8 @@ export function shotVelocity(tier, dt, aim, D, batter) {
     theta += (rand(-err, err) + bias) * DEG;
     let p = pw;
     if (D.kind === 'yorker' && aim.loft > 0.4) p *= 0.8;
-    if (D.kind === 'bouncer' && aim.loft < 0.4) { elev = rand(55, 72) * DEG; v = rand(13, 17); }
+    if (tier === 'perfect') { elev = (30 + 14 * aim.loft) * DEG; v = Math.max(31, 34 * fx.powerMul(batter)); big = true; }   // sweet spot = six, every time
+    else if (D.kind === 'bouncer' && aim.loft < 0.4) { elev = rand(55, 72) * DEG; v = rand(13, 17); }
     else if (aim.loft < 0.4) { elev = (rand(2, 6) + (tier === 'ok' ? 9 : 0)) * DEG; v = 15 + 15 * p; }
     else { elev = (18 + 30 * aim.loft + (tier === 'ok' ? 12 : 0)) * DEG; v = tier === 'ok' ? 9 + 21 * p : 10 + 22 * p; big = tier === 'perfect'; }
   }

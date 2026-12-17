@@ -313,7 +313,7 @@ function applyBall(o) {
     I.wkts++; sb.out = true; fig.wkts++; mb.wkts++;
     if (o.catcher) mstat(o.catcher).catches++;
     const nx = nextBatter(I);
-    if (I.wkts >= MAX_WKTS || nx < 0) I.done = true; else I.striker = nx;
+    if (I.wkts >= MAX_WKTS || nx < 0) I.done = true; else { I.striker = nx; I.pickNext = nx; }
   } else if (o.runs % 2 === 1) [I.striker, I.non] = [I.non, I.striker];
   for (const w of ['striker', 'non']) {
     const b = I.b[I[w]];
@@ -352,7 +352,27 @@ function afterResult() {
     }
     endMatch(); return;
   }
-  if (overEndFlag) startOver(); else { applyHand(true); setState('await_bowl'); }
+  const go = () => { if (overEndFlag) startOver(); else { applyHand(true); setState('await_bowl'); } };
+  // your batting team: choose who walks in (not in online rooms, where squad order is used)
+  if (I.pickNext != null && batTeam().side === 'human' && !room && I.queue.length) { const nx = I.pickNext; I.pickNext = null; setState('picking'); showBatterPicker(I, nx, go); return; }
+  I.pickNext = null;
+  go();
+}
+function showBatterPicker(I, tentative, done) {
+  const t = batTeam(), opts = [tentative, ...I.queue];
+  $('bpList').innerHTML = opts.map(i => { const p = t.players[i]; return '<div class="pc mini ' + tier(ovr(p)) + '" data-i="' + i + '"><div class="ovr">' + ovr(p) + '</div><div class="nm">' + p.name + '<br><small>' + ROLE_NAME[p.role] + ' · ' + batTag(p) + ' · TIM ' + Math.floor(p.s.TIM) + ' · POW ' + Math.floor(p.s.POW) + '</small></div></div>'; }).join('');
+  let picked = false;
+  $('bpList').querySelectorAll('.pc').forEach(c => c.onclick = () => {
+    if (picked) return; picked = true;
+    const ch = +c.dataset.i;
+    if (ch !== tentative) {
+      const qi = I.queue.indexOf(ch); I.queue[qi] = tentative;          // tentative goes back in the queue, in the chosen one's place
+      if (I.striker === tentative) I.striker = ch; else if (I.non === tentative) I.non = ch;
+    }
+    hideAll(true); updateHUD(); ticker(t.players[ch].name + ' walks in. ' + pick(['Shubho kamona!', 'Let\'s go!', 'Ebar dekhi ki hoy…']));
+    done();
+  });
+  show('batPickScr', true);
 }
 
 // ================= main update =================
@@ -471,15 +491,15 @@ function deliveryUpdate(dt) {
 }
 let umpSignal = null;
 function extraFx(extra) {
-  if (extra === 'wd') { umpSignal = 'wide'; comic('WIDE!', '#6ee7ff', 56, true, '30%'); const legSide = SIM.ballAt(D, D.T).x * SIM.hand(striker()) < 0; ticker(Math.random() < 0.6 ? pick(DESHI[legSide ? 'wideLeg' : 'wideOff']) : legSide ? 'Wide! Drifting down the leg side.' : 'Wide! Outside the tramline.'); }
-  if (extra === 'nb') { umpSignal = 'noball'; comic('NO BALL!', '#ff9f1c', 56, true, '30%'); setTimeout(() => banner('FREE HIT', 'next ball · can\'t be out', '#ff9f1c'), 700); ticker(Math.random() < 0.6 ? pick(DESHI.noball) : 'Overstepped! No ball. Free hit coming up!'); }
+  if (extra === 'wd') { umpSignal = 'wide'; comic('WIDE!', '#6ee7ff', 56, true, '30%', false, sledge('wide')); const legSide = SIM.ballAt(D, D.T).x * SIM.hand(striker()) < 0; ticker(Math.random() < 0.6 ? pick(DESHI[legSide ? 'wideLeg' : 'wideOff']) : legSide ? 'Wide! Drifting down the leg side.' : 'Wide! Outside the tramline.'); }
+  if (extra === 'nb') { umpSignal = 'noball'; comic('NO BALL!', '#ff9f1c', 56, true, '30%', false, sledge('noball')); setTimeout(() => banner('FREE HIT', 'next ball · can\'t be out', '#ff9f1c'), 700); ticker(Math.random() < 0.6 ? pick(DESHI.noball) : 'Overstepped! No ball. Free hit coming up!'); }
 }
 function bowledFx(safe) {
   stumpsHit = { t: now, dir: Math.sign(SIM.ballAt(D, D.T).x || 1) }; sfx('stumps'); shake(0.25);
-  if (safe) { comic('NOT OUT!', '#ffe14a', 54, true); ticker(Math.random() < 0.6 ? pick(DESHI.notout) : 'Stumps shattered… but it\'s a ' + (D.noBall ? 'no ball' : 'free hit') + '. Survives!'); return; }
-  comic(pop(['TIMBER!', 'BOWLED!', 'CLEANED UP!'], ['UIRA GESE!', 'GELO RE!', 'SHESH!']), '#ff3d3d', 64, true); ticker(line('bowled'));
+  if (safe) { comic('NOT OUT!', '#ffe14a', 54, true, null, false, sledge('notout')); ticker(Math.random() < 0.6 ? pick(DESHI.notout) : 'Stumps shattered… but it\'s a ' + (D.noBall ? 'no ball' : 'free hit') + '. Survives!'); return; }
+  comic(pop(['TIMBER!', 'BOWLED!', 'CLEANED UP!'], ['UIRA GESE!', 'GELO RE!', 'SHESH!']), '#ff3d3d', 64, true, null, false, sledge('bowled')); ticker(line('bowled'));
 }
-function dotFx(sw) { if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); ticker(line('dot')); sfx('catch'); }
+function dotFx(sw) { if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); else if (Math.random() < 0.6) comic('BEATEN!', '#cfd8d3', 34, false, '42%', false, sledge('beaten')); ticker(line('dot')); sfx('catch'); }
 
 function hitUpdate(dt) {
   const h = HIT, t = st;
@@ -501,8 +521,8 @@ function hitUpdate(dt) {
     }
     if (t >= s.t && !hitFlags.event) {
       hitFlags.event = 1;
-      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pop(['CAUGHT!', 'GONE!', 'OUT!'], ['DHORSE!', 'JAA BARI JAA!', 'OUT RE!']), '#ff3d3d', 66, true); ticker(line('caught')); hitFlags.catchPose = 1; }
-      else if (h.kind === 'dropped') { sfx('ooh'); comic(pop(['BUTTERFINGERS!'], ['HAAT-E TEL!', 'KI KORLI RE!']), '#ff9f1c', 46, true); ticker(line('dropped')); hitFlags.sad = 1; }
+      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pop(['CAUGHT!', 'GONE!', 'OUT!'], ['DHORSE!', 'JAA BARI JAA!', 'OUT RE!']), '#ff3d3d', 66, true, null, false, sledge('caught')); ticker(line('caught')); hitFlags.catchPose = 1; }
+      else if (h.kind === 'dropped') { sfx('ooh'); comic(pop(['BUTTERFINGERS!'], ['HAAT-E TEL!', 'KI KORLI RE!']), '#ff9f1c', 46, true, null, false, sledge('dropped')); ticker(line('dropped')); hitFlags.sad = 1; }
       else sfx('catch');
     }
     if (hitFlags.catchPose && t > s.t + 0.4) fl.pose = 'cheer';
@@ -515,12 +535,12 @@ function hitUpdate(dt) {
     hitFlags.cross = 1;
     if (h.kind === 'six') {
       shake(0.35); sfx('crowd'); crowdCheer(1);
-      comic(pop(['KABOOM!', 'KAPOW!', 'SMAAASH!', 'BOOM!', 'WHAM!'], ['DHAMAKA!', 'JOSHHH!', 'CHHAKKA!', 'BOOM BOOM!', 'MAAMA!!']), '#ffe14a', 80, true);
+      comic(pop(['KABOOM!', 'KAPOW!', 'SMAAASH!', 'BOOM!', 'WHAM!'], ['DHAMAKA!', 'JOSHHH!', 'CHHAKKA!', 'BOOM BOOM!', 'MAAMA!!']), '#ffe14a', 80, true, null, false, sledge('six'));
       if (h.dist) setTimeout(() => comic(h.dist + 'm', '#fff', 38, false, '52%', true), 250);
       fielders[5].pose = 'sad'; ticker(line('six'));
     } else if (h.kind === 'four') {
       shake(0.12); sfx('crowd'); crowdCheer(0.5);
-      comic(pop(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!'], ['CHAAR!', 'JHAKAAS!', 'SHEI!']), '#6ee7ff', 58, true); ticker(line('four'));
+      comic(pop(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!'], ['CHAAR!', 'JHAKAAS!', 'SHEI!']), '#6ee7ff', 58, true, null, false, sledge('four')); ticker(line('four'));
     }
   }
   if (h.kind === 'six' && h.land >= 0 && t >= h.path[h.land].t && !hitFlags.land) { hitFlags.land = 1; const L = h.path[h.land]; burstConfetti(L.x, L.y, 2, 160, 7); }
@@ -632,12 +652,25 @@ function showSpeed(d) { const el = $('speed'); el.textContent = d.kmh + ' km/h' 
 function ticker(s) { $('ticker').textContent = s; }
 function hint(s) { $('hint').textContent = s || ''; }
 let fx_ = [];
-function comic(text, color, size, burst, top, small) {
-  const el = document.createElement('div'); el.className = 'fx' + (small ? ' small' : '');
+// sledging: a speech bubble under the big pop-ups
+const SLEDGE = {
+  six: ['Mama ball ta khuje niye ay 😏', 'Ei bowling niye para-r match-o jitbi na', 'Bowling na, net practice dichhis naki?', 'Ammu-ke bol, ar bowling korbo na 😭', 'Ei ball-e to amar nani-o chhakka marto', 'Ball ta chhade, tor career-o chhade 📉', 'Dhaka theke Chittagong pathay dilam!'],
+  four: ['Fielding na, morning walk korcho?', 'Dour de mama, dour! 🏃', 'Gap ta to tor matha-r moto, faka', 'Ball ta boundary-r dike, tui tea break-er dike'],
+  bowled: ['Stump dekhechis? Ar dekhbi na 😂', 'Jaa, pavilion-e giye cha kha ☕', 'Bat ta ki shudhu selfie-r jonno?', 'Ball ashlo, gelo, tui dekhlina!', 'Stump ta tor ex-er moto, chole gese 💔'],
+  caught: ['Eto upore marli, akashe ghor bandhbi naki?', 'Jaa bari jaa, bhaat thanda hoye jacche 🍚', 'Hero hote giye zero!', 'Ar boro shot? Ebar bari jao 👋', 'Taka diye o eto shundor catch kinte parbi na'],
+  dropped: ['Haat-e tel mara kahini! 🫠', 'Catch dhorte pare na, biye korbe kemne?', 'Ghumay porsish naki mama? 😴', 'Butter mekhe ashsis naki haat-e? 🧈', 'Ei haat diye to bhaat-o khaite parbi na'],
+  beaten: ['Kiire mama, ball chokhe dekhos na? 👀', 'Bat ta ghuraiya dekh, kaj kore kina', 'Chosma lagbe mama? 🤓', 'Ball dekhlei bhoy lage, na?'],
+  wide: ['Stump ta oi dike, mama 👉', 'GPS nosto naki?', 'Keeper-o dhorte parlo na eita'],
+  noball: ['Pa ta ektu kom lamba kor 🦶', 'Line ta ki dekhte pao na?'],
+  notout: ['Bachli! Agami ball-e dekha hobe 😤']
+};
+const sledge = k => Math.random() < 0.85 ? pick(SLEDGE[k]) : '';
+function comic(text, color, size, burst, top, small, sub) {
+  const el = document.createElement('div'); el.className = 'fx' + (small ? ' small' : '') + (sub ? ' withsub' : '');
   const sz = Math.min(size, innerWidth * 0.16 * size / 60);
   el.style.top = top || '38%';
-  el.innerHTML = (burst ? '<div class="b" style="background-color:' + (color === '#ffe14a' ? '#ff3d6e' : '#ffe14a') + '"></div>' : '') + '<div class="t" style="font-size:' + sz + 'px;color:' + color + '">' + text + '</div>';
-  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 1500);
+  el.innerHTML = (burst ? '<div class="b" style="background-color:' + (color === '#ffe14a' ? '#ff3d6e' : '#ffe14a') + '"></div>' : '') + '<div class="t" style="font-size:' + sz + 'px;color:' + color + '">' + text + '</div>' + (sub ? '<div class="sl">' + sub + '</div>' : '');
+  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), sub ? 2300 : 1500);
 }
 function banner(a, s, col) {
   const el = document.createElement('div'); el.className = 'banner';
