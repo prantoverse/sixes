@@ -170,3 +170,12 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 #moveSvg .mv.on{fill:#ffe14a;stroke:#fff;filter:drop-shadow(0 0 6px rgba(255,225,74,.8))}
 #moveSvg .mv.heavy.on{fill:#fff;stroke:#ffe14a}
 #moveSvg text{font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:1px;fill:rgba(255,255,255,.75)}
+#squadMix{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:4px 0 2px;font:800 15px 'Barlow Condensed',sans-serif}
+#squadMix span{background:#fff;border:2px solid #111;border-radius:8px;padding:2px 8px}
+#squadMix .bad{background:#ffd0d0}
+#squadMix .rt{background:#101a4a;color:#ffe14a}
+#squadMix .op{background:#1fbf5f;color:#fff;flex-basis:100%;text-align:center;max-width:320px}
+.pc .ord.pop{animation:ordpop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes ordpop{0%{transform:scale(0) rotate(-40deg)}100%{transform:scale(1) rotate(0)}}
+.pc{transition:transform .12s}
+.pc:active{transform:scale(.96)}

@@ -861,25 +861,45 @@ function cardHTML(p, extra) {
     ATTRS.map(k => '<div><b>' + Math.floor(p.s[k]) + '</b>' + attrLabel(p, k) + '</div>').join('') + '</div></div>';
 }
 let squadSel = [];
-function openSquad() {
-  squadSel = profile.squad.slice(); renderSquad(); show('squadScr');
+// one screen for squad + batting order; opens before every match (opts.match) or from the menu
+let squadMode = null, lastAdded = null;
+function openSquad(opts) {
+  squadMode = opts || null; lastAdded = null;
+  squadSel = profile.squad.slice();
+  $('squadTitle').textContent = squadMode ? 'PICK YOUR SIX' : 'MY SQUAD';
+  $('saveSquad').textContent = squadMode ? "LET'S PLAY" : 'SAVE';
+  renderSquad(); show('squadScr');
 }
 function renderSquad() {
   const order = ['BAT', 'WK', 'AR', 'FAST', 'SPIN'];
   const pool = profile.pool.slice().sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || ovr(b) - ovr(a));
-  $('cards').innerHTML = pool.map(p => { const i = squadSel.indexOf(p.id); return cardHTML(p, i >= 0 ? 'sel' : '').replace('</div></div></div>', '</div></div>' + (i >= 0 ? '<div class="ord">' + (i + 1) + '</div>' : '') + '</div>'); }).join('');
+  $('cards').innerHTML = pool.map(p => { const i = squadSel.indexOf(p.id); return cardHTML(p, i >= 0 ? 'sel' : '').replace('</div></div></div>', '</div></div>' + (i >= 0 ? '<div class="ord' + (p.id === lastAdded ? ' pop' : '') + '">' + (i + 1) + '</div>' : '') + '</div>'); }).join('');
   $('cards').querySelectorAll('.pc').forEach(c => c.onclick = () => {
+    audioUnlock();
     const id = c.dataset.id, i = squadSel.indexOf(id);
-    if (i >= 0) squadSel.splice(i, 1); else if (squadSel.length < 6) squadSel.push(id);
+    if (i >= 0) { squadSel.splice(i, 1); lastAdded = null; sfx('catch'); }
+    else if (squadSel.length < 6) { squadSel.push(id); lastAdded = id; sfx(squadSel.length === 6 ? 'big' : 'bat'); }
     renderSquad();
   });
-  const prob = squadProblem(squadSel.map(id => profile.pool.find(p => p.id === id)));
-  $('squadMsg').textContent = prob || '✓ Squad ready · ' + Math.round(squadSel.reduce((s, id) => s + ovr(profile.pool.find(p => p.id === id)), 0) / 6) + ' team rating';
+  const sel = squadSel.map(id => profile.pool.find(p => p.id === id));
+  const cnt = r => sel.filter(p => p.role === r).length;
+  $('squadMix').innerHTML = [['BAT', '🏏'], ['WK', '🧤'], ['AR', '⚡'], ['FAST', '🔥'], ['SPIN', '🌀']].map(([r, ic]) => '<span class="' + (r === 'WK' && cnt('WK') !== 1 ? 'bad' : '') + '">' + ic + ' ' + cnt(r) + '</span>').join('') +
+    '<span class="rt">' + (sel.length ? Math.round(sel.reduce((s, p) => s + ovr(p), 0) / sel.length) : '–') + ' TEAM</span>' +
+    '<span class="op">' + (sel[0] ? 'Openers: ' + sel.slice(0, 2).map(p => p.name.split(' ').pop()).join(' & ') : 'Tap your opener') + '</span>';
+  const prob = squadProblem(sel);
+  $('squadMsg').textContent = prob || (squadMode ? '✓ Ready! ' + sel[0].name + ' takes strike.' : '✓ Squad ready');
   $('squadMsg').style.color = prob ? '#e8323c' : '#1fbf5f';
   $('saveSquad').disabled = !!prob;
 }
 $('openSquad').onclick = () => openSquad();
-$('saveSquad').onclick = () => { profile.squad = squadSel.slice(); saveProfile(profile); show('menu'); refreshMenu(); };
+$('clearSquad').onclick = () => { squadSel = []; lastAdded = null; renderSquad(); };
+$('squadBack').onclick = () => { squadMode = null; show('menu'); refreshMenu(); };
+$('saveSquad').onclick = () => {
+  if (squadProblem(squadSel.map(id => profile.pool.find(p => p.id === id)))) return;
+  profile.squad = squadSel.slice(); saveProfile(profile);
+  const m = squadMode; squadMode = null;
+  if (m) { hideAll(); m.done(squadOf(profile)); } else { show('menu'); refreshMenu(); }
+};
 
 function showBowlerPicker(I, cb) {
   const t = M.teams[I.bowl], el = eligibleBowlers(I);
@@ -912,8 +932,8 @@ function mySquadOrPrompt() {
 function botLevel() { const sq = squadOf(profile); const avg = sq.reduce((s, p) => s + ovr(p), 0) / Math.max(1, sq.length); return Math.round(clamp((avg - 62) + profile.record.w * 0.5 - profile.record.l * 0.3, -6, 14)); }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   audioUnlock();
-  const mode = b.dataset.mode, sq0 = mySquadOrPrompt(); if (!sq0) return;
-  chooseOrder(sq0, sq => startMode(mode, sq));
+  const mode = b.dataset.mode;
+  openSquad({ match: true, done: sq => startMode(mode, sq) });
 });
 // ---------- batting order before every match ----------
 function chooseOrder(sq, done) {
