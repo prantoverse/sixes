@@ -4,6 +4,7 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { R, RING, BAT, STUMPS_Y, clamp, lerp } from './sim.js';
+import { Player } from './players.js';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -22,9 +23,9 @@ export function initRender(canvas) {
   scene = new THREE.Scene();
   scene.background = skyTexture();
   scene.fog = new THREE.Fog(0xbfe3ff, 120, 260);
-  camera = new THREE.PerspectiveCamera(40, 1, 0.1, 600);
+  camera = new THREE.PerspectiveCamera(40, 1, 0.5, 700);
   camPos.copy(V(0, 70, 45)); camLook.copy(V(0, 0, 0));
-  scene.add(new THREE.HemisphereLight(0xdff1ff, 0x3a6b2a, 1.2));
+  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x4f8a3a, 1.5));
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
   sun.position.copy(V(-30, -20, 60)); sun.target.position.copy(V(0, 5, 0));
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -62,21 +63,23 @@ let crowd, crowdBase = [];
 function buildStadium() {
   // grass
   const grass = canvasTex(1024, 1024, (g, w, h) => {
-    g.fillStyle = '#3caa48'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#46b952' : '#3caa48'; g.fillRect(i * w / 16, 0, w / 16, h); }
+    g.fillStyle = '#45bd52'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#52cc5f' : '#45bd52'; g.fillRect(i * w / 16, 0, w / 16, h); }
     for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '20,80,20' : '120,200,110'},.08)`; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
   });
   const field = new THREE.Mesh(new THREE.CircleGeometry(R + 4, 96), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 }));
   field.rotation.x = -Math.PI / 2; field.receiveShadow = true; scene.add(field);
   // pitch
   const pitchTex = canvasTex(128, 1024, (g, w, h) => {
-    g.fillStyle = '#d8c288'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#e3cf96'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '150,120,70' : '240,225,180'},.18)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
     g.fillStyle = '#fff';
     const Y = y => (y + 12) / 24 * h;
     for (const y of [-10, 10]) g.fillRect(0, Y(y) - 2, w, 4);
     for (const y of [-10.9, 10.9]) g.fillRect(w * 0.08, Y(y) - 2, w * 0.84, 4);
     for (const x of [0.2, 0.8]) for (const s of [-1, 1]) g.fillRect(w * x - 2, s < 0 ? Y(-12) : Y(10), 4, h * 2 / 24);
+    const X = x => (x + 1.525) / 3.05 * w;
+    for (const end of [-1, 1]) for (const x of [-0.89, 0.89]) { const y0 = end > 0 ? Y(8.6) : Y(-10); g.fillRect(X(x) - 2, y0, 4, h * 1.4 / 24); }
   });
   const pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 24), new THREE.MeshStandardMaterial({ map: pitchTex, roughness: 1 }));
   pitch.rotation.x = -Math.PI / 2; pitch.position.y = 0.01; pitch.receiveShadow = true; scene.add(pitch);
@@ -137,116 +140,14 @@ function animCrowd(t) {
   crowd.instanceMatrix.needsUpdate = true;
 }
 
-// ---------- stick players ----------
-const SKIN = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.7 });
-const DARK = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.8 });
-const BATMAT = new THREE.MeshStandardMaterial({ color: 0xe8cf98, roughness: 0.6 });
-const GLOVE = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
-const limbGeo = new THREE.CylinderGeometry(0.06, 0.05, 1, 6); limbGeo.translate(0, -0.5, 0);
-function limb(len, mat) { const g = new THREE.Group(), m = new THREE.Mesh(limbGeo, mat || DARK); m.scale.y = len; m.castShadow = true; g.add(m); return g; }
-class Stick {
-  constructor(o = {}) {
-    this.g = new THREE.Group(); this.body = new THREE.Group(); this.g.add(this.body);
-    this.jersey = new THREE.MeshStandardMaterial({ color: o.jersey || 0x2f6bff, roughness: 0.6 });
-    this.trim = new THREE.MeshStandardMaterial({ color: o.trim || 0xffe14a, roughness: 0.6 });
-    this.hip = new THREE.Group(); this.hip.position.y = 0.92; this.body.add(this.hip);
-    this.legL = limb(0.92, this.trim); this.legL.position.x = -0.1; this.hip.add(this.legL);
-    this.legR = limb(0.92, this.trim); this.legR.position.x = 0.1; this.hip.add(this.legR);
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.42, 4, 8), this.jersey); torso.position.y = 0.33; torso.castShadow = true; this.hip.add(torso);
-    const num = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.02), this.trim); num.position.set(0, 0.42, -0.17); this.hip.add(num);
-    this.chest = new THREE.Group(); this.chest.position.y = 0.6; this.hip.add(this.chest);
-    this.head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), SKIN); this.head.position.y = 0.3; this.head.castShadow = true; this.chest.add(this.head);
-    if (o.helmet) {
-      this.helmetMat = new THREE.MeshStandardMaterial({ color: o.helmet, roughness: 0.4, metalness: 0.2 });
-      const hm = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), this.helmetMat); hm.position.y = 0.32; this.chest.add(hm);
-      const grill = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 4, 10, Math.PI), GLOVE); grill.position.set(0, 0.26, 0.1); grill.rotation.x = Math.PI / 2 + 0.6; this.chest.add(grill);
-    } else {
-      this.capMat = new THREE.MeshStandardMaterial({ color: o.cap || o.jersey || 0x2f6bff });
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.45), this.capMat); cap.position.y = 0.33; this.chest.add(cap);
-      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.015, 0.14), this.capMat); brim.position.set(0, 0.36, 0.15); this.chest.add(brim);
-      this.brimMat = this.capMat;
-    }
-    this.arms = new THREE.Group(); this.arms.position.y = 0.05; this.chest.add(this.arms);
-    this.armL = limb(0.62); this.armL.position.x = -0.22; this.arms.add(this.armL);
-    this.armR = limb(0.62); this.armR.position.x = 0.22; this.arms.add(this.armR);
-    if (o.gloves) for (const a of [this.armL, this.armR]) { const gl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe14a })); gl.position.y = -0.64; a.add(gl); }
-    if (o.bat) {
-      this.bat = new THREE.Group(); this.bat.position.y = -0.62; this.armR.add(this.bat);
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), DARK); handle.position.y = -0.1; this.bat.add(handle);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.6, 0.05), BATMAT); blade.position.y = -0.52; blade.castShadow = true; this.bat.add(blade);
-    }
-    this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }));
-    this.shadow.rotation.x = -Math.PI / 2; this.shadow.position.y = 0.02; this.g.add(this.shadow);
-    scene.add(this.g);
-  }
-  // left-handed: bat in the other hand and mirrored swing
-  setHand(left) {
-    if (!this.bat || this.left === left) return;
-    this.left = left; (left ? this.armL : this.armR).add(this.bat);
-  }
-  setColors(jersey, trim, helmet) {
-    this.jersey.color.setHex(jersey); this.trim.color.setHex(trim);
-    if (this.helmetMat && helmet != null) this.helmetMat.color.setHex(helmet);
-    if (this.capMat) this.capMat.color.setHex(jersey);
-  }
-  reset() {
-    this.body.position.set(0, 0, 0); this.body.rotation.set(0, 0, 0);
-    this.hip.position.y = 0.92;
-    for (const p of [this.legL, this.legR, this.armL, this.armR, this.arms, this.chest]) p.rotation.set(0, 0, 0);
-  }
-  // pose: idle | run | crouch | bowl | catch | cheer | sad | bat | swing | dive
-  pose(name, t, e = 0) {
-    this.reset();
-    const s = Math.sin(t * 11);
-    if (name === 'run') {
-      this.legL.rotation.x = s * 0.8; this.legR.rotation.x = -s * 0.8;
-      this.armL.rotation.x = -s * 0.7; this.armR.rotation.x = s * 0.7; this.chest.rotation.x = 0.15;
-      this.body.position.y = Math.abs(Math.cos(t * 11)) * 0.06;
-    } else if (name === 'crouch') {
-      this.hip.position.y = 0.55; this.legL.rotation.z = -0.7; this.legR.rotation.z = 0.7; this.legL.rotation.x = this.legR.rotation.x = 0.3;
-      this.chest.rotation.x = 0.35; this.armL.rotation.x = this.armR.rotation.x = -0.9; this.armL.rotation.z = 0.2; this.armR.rotation.z = -0.2;
-    } else if (name === 'bowl') {
-      // e: 0..1 through the delivery stride; this.lefty = left-arm bowler
-      const bArm = this.lefty ? this.armL : this.armR, oArm = this.lefty ? this.armR : this.armL;
-      this.legL.rotation.x = -0.6; this.legR.rotation.x = 0.5;
-      bArm.rotation.x = -Math.PI * 2 * clamp(e, 0, 1) - 0.3; oArm.rotation.x = -2.6 + e * 2; this.chest.rotation.x = 0.2 * e;
-    } else if (name === 'catch') {
-      this.armL.rotation.x = this.armR.rotation.x = -2.3; this.armL.rotation.z = 0.25; this.armR.rotation.z = -0.25;
-    } else if (name === 'dive') {
-      this.body.rotation.z = 1.2; this.body.position.y = 0.3; this.armL.rotation.z = 2.8; this.armR.rotation.z = 2.4;
-    } else if (name === 'cheer') {
-      this.armL.rotation.z = -2.6 - s * 0.2; this.armR.rotation.z = 2.6 + s * 0.2; this.body.position.y = Math.max(0, s) * 0.25;
-    } else if (name === 'sad') {
-      this.armL.rotation.x = this.armR.rotation.x = -2.7; this.armL.rotation.z = 0.6; this.armR.rotation.z = -0.6; this.chest.rotation.x = 0.35;
-    } else if (name === 'bat' || name === 'swing') {
-      // batting stance: side-on, knees bent, bat down near back foot; e = swing progress 0..1
-      const m = this.left ? -1 : 1, lead = this.left ? this.armR : this.armL, back = this.left ? this.armL : this.armR;
-      this.hip.position.y = 0.86; this.legL.rotation.z = -0.22; this.legR.rotation.z = 0.22; this.chest.rotation.x = 0.25;
-      lead.rotation.x = back.rotation.x = -0.45; lead.rotation.z = -0.35 * m; back.rotation.z = 0.05 * m;
-      if (name === 'bat') { this.arms.rotation.y = (0.5 + e) * m; this.arms.rotation.x = 0.25 + e * 0.5; if (this.bat) this.bat.rotation.x = -0.2; }
-      else {
-        // backlift -> contact (e=.45) -> follow-through
-        const k = e;
-        this.arms.rotation.y = lerp(1.3, -1.9, k) * m;
-        this.arms.rotation.x = k < 0.45 ? lerp(-1.6, 0.3, k / 0.45) : lerp(0.3, -2.2, (k - 0.45) / 0.55);
-        this.chest.rotation.y = lerp(0.4, -0.7, k) * m;
-        if (this.bat) this.bat.rotation.x = k < 0.45 ? lerp(-1.2, 0, k / 0.45) : lerp(0, -0.8, (k - 0.45) / 0.55);
-      }
-      this.armL.position.x = this.left ? -0.22 : -0.12; this.armR.position.x = this.left ? 0.12 : 0.22;
-    } else {
-      this.armL.rotation.z = 0.15 + Math.sin(t * 2) * 0.03; this.armR.rotation.z = -0.15;
-    }
-    if (name !== 'bat' && name !== 'swing') { this.armL.position.x = -0.22; this.armR.position.x = 0.22; }
-  }
-}
-
 // ---------- dynamic objects ----------
-export const sticks = { field: [], bat: [] };
+export const sticks = { field: [], bat: [], ump: null };
 let ball, ballShadow, stumpsBat = [], bailsBat = [], trailLine, trailGlow, aimLine, targetMark, confetti, confettiData = [];
 const lineMats = [];
 function buildDynamic() {
-  for (let i = 0; i < 6; i++) sticks.field.push(new Stick({ jersey: 0x2f6bff, trim: 0xffe14a, gloves: i === 4, helmet: i === 4 ? 0x2f6bff : null }));
-  for (let i = 0; i < 2; i++) sticks.bat.push(new Stick({ jersey: 0x1fbf5f, trim: 0xe8323c, bat: true, helmet: 0x0b5d2e }));
+  for (let i = 0; i < 6; i++) sticks.field.push(new Player(scene, { jersey: 0x2f6bff, trim: 0xffe14a, gloves: i === 4, keeper: i === 4, pads: i === 4, helmet: i === 4 ? 0x2f6bff : null }));
+  for (let i = 0; i < 2; i++) sticks.bat.push(new Player(scene, { jersey: 0x1fbf5f, trim: 0xe8323c, bat: true, pads: true, gloves: true, helmet: 0x0b5d2e }));
+  sticks.ump = new Player(scene, { jersey: 0xf4f4f0, pants: 0x2b2f3a, trim: 0xf4f4f0, umpire: true });
   ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd31b1b, roughness: 0.35, emissive: 0x330000 }));
   ball.castShadow = true; scene.add(ball);
   ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.14, 12), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -267,7 +168,7 @@ function buildDynamic() {
   const mk = (w, color, opacity, dashed) => { const m = new LineMaterial({ color, linewidth: w, transparent: true, opacity, dashed: !!dashed, dashSize: 0.8, gapSize: 0.5, depthWrite: false, worldUnits: false }); lineMats.push(m); const l = new Line2(new LineGeometry(), m); l.visible = false; l.frustumCulled = false; scene.add(l); return l; };
   trailGlow = mk(16, 0xff3d6e, 0.35); trailLine = mk(6, 0xffe14a, 1);
   aimLine = mk(5, 0x6ee7ff, 0.95, true);
-  targetMark = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.3, 24), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+  targetMark = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.52, 28), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
   targetMark.rotation.x = -Math.PI / 2; targetMark.visible = false; scene.add(targetMark);
   // confetti
   const N = 400, geo = new THREE.BufferGeometry();
@@ -298,8 +199,8 @@ function animConfetti(dt) {
   confetti.geometry.attributes.position.needsUpdate = true;
 }
 export function setTeams(fieldCol, fieldTrim, batCol, batTrim) {
-  sticks.field.forEach((s, i) => s.setColors(fieldCol, fieldTrim, fieldCol));
-  sticks.bat.forEach(s => s.setColors(batCol, batTrim, batCol));
+  sticks.field.forEach(s => s.setColors(fieldCol, fieldTrim));
+  sticks.bat.forEach(s => s.setColors(batCol, batTrim));
 }
 function setLine(l, ptsSim) {
   if (!ptsSim || ptsSim.length < 2) { l.visible = false; return; }
@@ -314,13 +215,13 @@ const tmpP = new THREE.Vector3(), tmpL = new THREE.Vector3();
 function camTargets(view, t) {
   const portrait = W / H < 0.75;
   switch (view.cam) {
-    case 'bat': tmpP.copy(V(-0.1, -4.5, 2.0)); tmpL.copy(V(0.2, 10.2, 0.85)); return portrait ? 34 : 26;
-    case 'bowl': tmpP.copy(V(0.2, -31, 6.5)); tmpL.copy(V(0, 6, 0.3)); return portrait ? 30 : 22;
+    case 'bat': tmpP.copy(V(0.4, -36, 5.2)); tmpL.copy(V(0.1, 9.4, 1.0)); return portrait ? 10.5 : 12;
+    case 'bowl': tmpP.copy(V(0.4, -38, 6.2)); tmpL.copy(V(0, 4.5, 0.6)); return portrait ? 16 : 15;
     case 'field': tmpP.copy(V(0, -62, 52)); tmpL.copy(V(0, 4, 0)); return portrait ? 62 : 44;
     case 'chase': {
       const b = view.chase.ball, d = view.chase.dir, far = Math.hypot(b.x - BAT.x, b.y - BAT.y);
-      tmpP.copy(V(BAT.x - d.x * (9 + far * 0.15), BAT.y - d.y * (9 + far * 0.15), 5 + far * 0.32 + b.z * 0.25));
-      tmpL.copy(V(b.x, b.y, b.z * 0.7)); return portrait ? 58 : 46;
+      tmpP.copy(V(BAT.x - d.x * (12 + far * 0.2), BAT.y - d.y * (12 + far * 0.2), 9 + far * 0.4 + b.z * 0.35));
+      tmpL.copy(V(b.x, b.y, b.z * 0.85)); return portrait ? 60 : 46;
     }
     default: { const a = t * 0.08; tmpP.copy(V(Math.cos(a) * 62, Math.sin(a) * 62, 26)); tmpL.copy(V(0, 0, 2)); return portrait ? 60 : 42; }
   }
@@ -333,15 +234,16 @@ export function shake(a) { shakeAmt = Math.max(shakeAmt, a); }
 export function render(view, t, dt) {
   // players
   view.field.forEach((f, i) => {
-    const s = sticks.field[i]; s.g.visible = f.visible !== false;
-    s.g.position.copy(V(f.x, f.y, 0)); s.g.rotation.y = f.face != null ? f.face : faceToward(f.x, f.y, BAT.x, BAT.y); s.lefty = !!f.leftArm;
-    s.pose(f.pose || 'idle', t + i, f.e || 0);
+    const s = sticks.field[i]; s.root.visible = f.visible !== false;
+    s.root.position.copy(V(f.x, f.y, 0)); s.root.rotation.y = f.face != null ? f.face : faceToward(f.x, f.y, BAT.x, BAT.y);
+    s.setMirror(!!f.leftArm); s.pose(f.pose || 'idle', t + i, f.e || 0);
   });
   view.bat.forEach((b, i) => {
-    const s = sticks.bat[i]; s.g.position.copy(V(b.x, b.y, 0)); s.setHand(!!b.left);
-    s.g.rotation.y = b.face != null ? b.face : Math.PI - 0.75 * (b.left ? -1 : 1);
-    s.pose(b.pose, t + i * 3, b.e || 0);
+    const s = sticks.bat[i]; s.root.position.copy(V(b.x, b.y, 0)); s.setMirror(!!b.left);
+    if (b.pose === 'stance' || b.pose === 'back' || b.pose === 'swing') { s.root.rotation.y = Math.PI / 2; s.batPose(b.pose, b.e || 0, t, b.theta || 0, b.loft || 0, b.block); }
+    else { s.root.rotation.y = b.face != null ? b.face : Math.PI; s.pose(b.pose, t + i * 3, b.e || 0); }
   });
+  const u = sticks.ump; u.root.position.copy(V(-1.0, -12.6, 0)); u.root.rotation.y = 0.05; u.pose(view.umpPose || 'idle', t * 0.8, 0);
   // ball
   if (view.ball) {
     ball.visible = ballShadow.visible = true;

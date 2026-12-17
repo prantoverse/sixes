@@ -58,8 +58,10 @@ export const kindsFor = b => KIND_SETS[b.style === 'spin' ? (b.spin || 'OB') : b
 // stock turn direction in world x (+x = off side of a right-hander): off-break turns into a RHB
 const STOCK_TURN = { OB: -1, LB: 1, SLA: 1, LWS: -1 };
 // target: {x, y} bounce point on the pitch (y < BAT.y). bowler: player
-export function makeDelivery(kind, target, bowler, scatterMul = 1) {
-  const pm = fx.paceMul(bowler), sc = fx.scatter(bowler) * scatterMul, tm = fx.turnMul(bowler);
+// speed 0..1 from the meter (>0.92 = overstep no-ball); swing in metres of lateral movement (+ = towards +x)
+export function makeDelivery(kind, target, bowler, scatterMul = 1, speed = 0.6, swing = 0) {
+  const sp = clamp(speed, 0, 1);
+  const pm = fx.paceMul(bowler), sc = fx.scatter(bowler) * scatterMul * lerp(0.8, 1.45, sp), tm = fx.turnMul(bowler);
   const stock = STOCK_TURN[bowler.spin || 'OB'];
   const d = { kind, rx: bowler.arm === 'L' ? -0.55 : 0.55, rz: 2.15, turn: 0, extraZ: 0.3, win: 1, leftArm: bowler.arm === 'L' };
   let T = 1;
@@ -75,13 +77,18 @@ export function makeDelivery(kind, target, bowler, scatterMul = 1) {
     case 'flight': T = rand(1.38, 1.48); d.turn = 0.5 * stock * tm; d.extraZ = 1.6; d.win = 1.05; break;
     case 'arm': T = rand(1.08, 1.15); d.extraZ = 0.6; d.win = 0.85; break;
   }
-  d.T = T;
-  const bx = clamp(target.x + rand(-sc, sc), -1.3, 1.3);
+  const isSpin = bowler.style === 'spin';
+  d.T = T * lerp(1.12, 0.9, sp);
+  d.speed = sp; d.noBall = sp > 0.92;
+  d.kmh = Math.round(isSpin ? 74 + sp * 22 : bowler.style === 'pace' ? 122 + sp * 30 + (bowler.s.BWL - 70) * 0.5 : 104 + sp * 22);
+  if (kind === 'slower') d.kmh = Math.round(d.kmh * 0.78);
+  d.swing = isSpin ? 0 : clamp(swing, -1, 1) * 0.5 * fx.turnMul(bowler);
+  const bx = clamp(target.x + rand(-sc, sc) + d.swing, -1.6, 1.6);
   const bounceDist = clamp(BAT.y - (target.y + rand(-sc, sc) * 2), 0.4, 12);
   d.by = BAT.y - bounceDist; d.bx = bx;
   // line continues from release through the bounce point, plus turn
   const f = (CONTACT_Y - d.by) / (d.by - RELEASE_Y || 1);
-  d.cx = clamp(bx + (bx - d.rx) * f + d.turn, -1.6, 1.6);
+  d.cx = clamp(bx + (bx - d.rx) * f + d.turn + d.swing * 0.6, -1.9, 1.9);
   d.zc = kind === 'yorker' || bounceDist < 1 ? 0.12 : bounceDist > 10 ? 1.65 : 0.3 + bounceDist * 0.06;
   d.onStumps = Math.abs(d.cx) < 0.2 && d.zc < 0.72;
   const d1 = d.by - RELEASE_Y, d2 = CONTACT_Y - d.by;
@@ -92,7 +99,8 @@ export function makeDelivery(kind, target, bowler, scatterMul = 1) {
 export function ballAt(d, t) {
   if (t <= d.t1) {
     const u = clamp(t / d.t1, 0, 1);
-    return { x: lerp(d.rx, d.bx, u), y: lerp(RELEASE_Y, d.by, u), z: d.rz * (1 - u) + d.extraZ * Math.sin(Math.PI * u) };
+    const sw = d.swing || 0;
+    return { x: lerp(d.rx, d.bx - sw, u) + sw * u * u, y: lerp(RELEASE_Y, d.by, u), z: d.rz * (1 - u) + d.extraZ * Math.sin(Math.PI * u) };
   }
   const t2 = d.T - d.t1 || 1e-3;
   if (t <= d.T) {
@@ -104,6 +112,12 @@ export function ballAt(d, t) {
 }
 
 // ---------- AI bowling ----------
+// wide: past the off-side guideline (0.89m), or drifting down the leg side behind the batter
+export const WIDE_OFF = 0.89, WIDE_LEG = 0.4;
+export function isWide(d, batterHand) {
+  const off = d.cx * batterHand;          // + = batter's off side
+  return off > WIDE_OFF || off < -WIDE_LEG || d.zc > 1.9;
+}
 export function botDelivery(bowler, over, scatterMul) {
   const kinds = kindsFor(bowler);
   const w = bowler.style === 'spin' ? [0.55, 0.25, 0.2] : bowler.style === 'pace' ? [0.5, 0.2, 0.18, 0.12] : [0.6, 0.25, 0.15];
@@ -113,7 +127,9 @@ export function botDelivery(bowler, over, scatterMul) {
   const off = BAT.x < 0 ? -1 : 1;   // aim outside the batter's off stump
   const tx = onLine ? rand(-0.15, 0.15) : off * (Math.random() < 0.75 ? rand(0.25, 0.8) : rand(-0.6, -0.25));
   const ty = BAT.y - rand(3, 7.5) - over * 0.1;
-  return makeDelivery(k, { x: tx, y: ty }, bowler, scatterMul);
+  const speed = Math.random() < 0.03 ? 0.95 : rand(0.35, 0.88);
+  const swing = bowler.style === 'spin' ? 0 : (Math.random() < 0.5 ? 0 : (Math.random() < 0.5 ? -1 : 1) * rand(0.4, 1));
+  return makeDelivery(k, { x: tx, y: ty }, bowler, scatterMul, speed, swing);
 }
 
 // ---------- batting ----------
@@ -243,6 +259,8 @@ export function botShot(D, batter, bowler, fielders, need) {
   const pPerf = rest * clamp(0.22 + skill * 1.2, 0.08, 0.45), pGood = rest * 0.45;
   let r = Math.random(), tier;
   if ((r -= pMiss) < 0) tier = 'miss'; else if ((r -= pEdge) < 0) tier = 'edge'; else if ((r -= pPerf) < 0) tier = 'perfect'; else if ((r -= pGood) < 0) tier = 'good'; else tier = 'ok';
+  if (isWide(D, hand(batter)) && Math.random() < 0.65) tier = 'miss';
+  if (need && need.freeHit) tier = tier === 'miss' ? 'ok' : tier;
   const sgn = Math.random() < 0.5 ? -1 : 1;
   const dt = sgn * ({ perfect: 0.02, good: 0.07, ok: 0.12, edge: 0.18, miss: 0.3 }[tier]);
   // aggression from required rate

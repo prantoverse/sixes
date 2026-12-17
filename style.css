@@ -102,3 +102,13 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:
 .pc .hd span{font-size:10px;font-weight:900;background:rgba(0,0,0,.18);border-radius:6px;padding:1px 5px;letter-spacing:.5px}
 .pc .hd .zulu{background:#111;color:#ffe14a}
 #batters small{font-size:10px;opacity:.8}
+#fh{display:none;background:#ff9f1c;color:#111;font-size:16px;padding:3px 10px;margin-top:6px;border:2px solid #111;border-radius:8px;box-shadow:2px 2px 0 #111;text-align:center;animation:pulse .6s infinite alternate}
+#balls .x{background:#ff9f1c;font-size:9px}
+#speed{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 96px);background:#111;color:#ffe14a;border:2px solid #ffe14a;border-radius:8px;padding:2px 12px;font-size:20px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:2;white-space:nowrap}
+#speed.on{opacity:1}
+#swings,#kinds{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+#swings button{font-family:Bangers,Impact,sans-serif;font-size:14px;letter-spacing:1px;padding:4px 8px;border:3px solid #111;border-radius:10px;background:#e9f7ff;color:#111;box-shadow:2px 2px 0 #111}
+#swings button.on{background:#6ee7ff;transform:translateY(-2px)}
+#meter{position:relative;width:min(320px,80vw);height:22px;border:3px solid #111;border-radius:12px;background:linear-gradient(90deg,#1fbf5f 0%,#ffe14a 62%,#ff9f1c 88%);box-shadow:3px 3px 0 #111;overflow:hidden}
+#meter .zone{position:absolute;right:0;top:0;bottom:0;width:8%;background:repeating-linear-gradient(45deg,#e8323c 0 6px,#a8141c 6px 12px)}
+#needle{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2px;background:#111;box-shadow:0 0 0 2px #fff}

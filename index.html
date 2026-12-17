@@ -27,19 +27,23 @@
   <div>
     <div class="pill"><div id="score" class="comic">0/0</div><div id="overs">0.0 / 6 ov</div><div id="need"></div></div>
     <div id="pp" class="comic">POWERPLAY</div>
+    <div id="fh" class="comic">FREE HIT</div>
     <div id="balls"></div>
   </div>
   <div class="pill right"><div id="batters"></div><div id="bowlerLine"></div></div>
 </div>
 <div id="timing" class="comic"></div>
+<div id="speed" class="comic"></div>
 <div id="hint" class="comic"></div>
 <div id="ticker"></div>
 <button id="mute" aria-label="Toggle sound">🔊</button>
 <button id="quit" class="hide" aria-label="Quit match">✕</button>
 
 <div id="bowlbar" class="hide">
+  <div id="meter" class="hide"><div class="zone"></div><div id="needle"></div></div>
+  <div id="swings"></div>
   <div id="kinds"></div>
-  <div class="bh">Drag on the pitch to aim · let go to bowl</div>
+  <div class="bh" id="bh"></div>
 </div>
 
 <!-- MENU -->

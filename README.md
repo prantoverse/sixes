@@ -10,6 +10,13 @@
 - **My Squad** – 10-player pool (2 BAT, 2 WK, 2 AR, 2 FAST, 2 SPIN), pick 6 (1 keeper + 2 bowlers min). FIFA-style cards; stats grow as you play.
 
 Rules: powerplay overs 1–2 (max 2 fielders outside the ring), bowlers max 2 overs, batters retire at 31, 5 wickets all out.
+Extras: stop the speed meter in the red = overstep **no ball** (+1, free hit next ball); past the off-side tramline or drifting down the leg side = **wide** (+1, re-bowl).
+
+## Controls
+| | Touch | Keyboard |
+|---|---|---|
+| Bat | drag toward where you want it, let go to swing (long drag = loft, tap = block) | ↑↓←→ / WASD at the right moment (two keys = diagonal), Shift = loft, Space = block |
+| Bowl | pick delivery + swing, drag the target, let go, tap to stop the meter | ←→↑↓ / WASD aim, 1–4 delivery, Q/E in/out-swing, Space start/stop meter |
 
 ## Stack
 Plain ES modules + three.js from CDN, no build step. `js/sim.js` (physics + AI), `js/render.js` (three.js), `js/data.js` (squads/progression), `js/net.js` (rooms), `js/main.js` (game flow).
