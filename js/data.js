@@ -76,7 +76,9 @@ export function botSquad(level = 0) {
 // squad rule: 6 players, at least 1 keeper, at least 2 specialist bowlers
 export function squadProblem(sq) {
   if (sq.length !== 6) return 'Pick 6 players (' + sq.length + '/6)';
-  if (!sq.some(p => p.role === 'WK')) return 'You need a wicket-keeper';
+  const keepers = sq.filter(p => p.role === 'WK').length;
+  if (!keepers) return 'You need a wicket-keeper';
+  if (keepers > 1) return 'Only one wicket-keeper allowed';
   if (sq.filter(isBowler).length < 2) return 'You need at least 2 bowlers (fast or spin)';
   return null;
 }
