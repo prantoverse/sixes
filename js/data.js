@@ -132,7 +132,7 @@ export const fx = {
   dirErrMul: b => Math.max(0.4, 1 + (70 - b.s.PLC) * 0.025),
   paceMul: w => 1 - (w.s.BWL - 70) * 0.004,                  // <1 = quicker
   turnMul: w => w.s.BWL / 70,
-  scatter: w => (100 - w.s.ACC) * 0.008,                     // metres
+  scatter: w => (100 - w.s.ACC) * 0.005,                     // metres
   bowlerPressure: w => 1 - ((w.s.BWL + w.s.ACC) / 2 - 70) * 0.004, // shrinks batter window
   runSpeed: f => 6.4 + f.s.FLD * 0.016,
   catchBonus: f => (f.s.FLD - 70) * 0.006

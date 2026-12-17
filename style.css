@@ -1,6 +1,6 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#game{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .comic{font-family:Bangers,Impact,sans-serif;letter-spacing:1px}
 .hide{display:none!important}
 #hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:8px;z-index:2}
@@ -106,9 +106,9 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:
 #balls .x{background:#ff9f1c;font-size:9px}
 #speed{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 96px);background:#111;color:#ffe14a;border:2px solid #ffe14a;border-radius:8px;padding:2px 12px;font-size:20px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:2;white-space:nowrap}
 #speed.on{opacity:1}
-#swings,#kinds{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
-#swings button{font-family:Bangers,Impact,sans-serif;font-size:14px;letter-spacing:1px;padding:4px 8px;border:3px solid #111;border-radius:10px;background:#e9f7ff;color:#111;box-shadow:2px 2px 0 #111}
-#swings button.on{background:#6ee7ff;transform:translateY(-2px)}
+#swings,#kinds,#sideSel{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+#swings button,#sideSel button{font-family:Bangers,Impact,sans-serif;font-size:14px;letter-spacing:1px;padding:4px 8px;border:3px solid #111;border-radius:10px;background:#e9f7ff;color:#111;box-shadow:2px 2px 0 #111}
+#swings button.on,#sideSel button.on{background:#6ee7ff;transform:translateY(-2px)}
 #meter{position:relative;width:min(320px,80vw);height:22px;border:3px solid #111;border-radius:12px;background:linear-gradient(90deg,#1fbf5f 0%,#ffe14a 62%,#ff9f1c 88%);box-shadow:3px 3px 0 #111;overflow:hidden}
 #meter .zone{position:absolute;right:0;top:0;bottom:0;width:8%;background:repeating-linear-gradient(45deg,#e8323c 0 6px,#a8141c 6px 12px)}
 #needle{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2px;background:#111;box-shadow:0 0 0 2px #fff}
@@ -118,3 +118,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:
 .coin .h{background:#ffe14a}.coin .t{background:#c9d2dc;transform:rotateY(180deg)}
 .coin.spin{animation:coinspin 1.3s cubic-bezier(.2,.7,.3,1) forwards}
 @keyframes coinspin{0%{transform:translateY(0) rotateY(0)}40%{transform:translateY(-60px) rotateY(1080deg)}100%{transform:translateY(0) rotateY(var(--end))}}
+#fieldCv{width:min(100%,360px);aspect-ratio:1;touch-action:none;border-radius:50%;display:block;margin:4px auto}
+.presets{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin:4px 0}
+.presets button{font-family:Bangers,Impact,sans-serif;font-size:15px;letter-spacing:1px;padding:4px 9px;border:3px solid #111;border-radius:9px;background:#fff;box-shadow:2px 2px 0 #111}
+#fieldBtn{pointer-events:auto;font-size:15px;letter-spacing:1px;padding:4px 12px;border:3px solid #111;border-radius:10px;background:#fff;color:#111;box-shadow:2px 2px 0 #111}

@@ -41,9 +41,11 @@
 
 <div id="bowlbar" class="hide">
   <div id="meter" class="hide"><div class="zone"></div><div id="needle"></div></div>
+  <div id="sideSel" class="chips"></div>
   <div id="swings"></div>
   <div id="kinds"></div>
   <div class="bh" id="bh"></div>
+  <button id="fieldBtn" class="comic">⚙ FIELD</button>
 </div>
 
 <!-- MENU -->
@@ -103,6 +105,18 @@
     <div id="tossCall"><button class="btn" id="callH">HEADS</button><button class="btn blue" id="callT">TAILS</button></div>
     <div id="tossBtns"><button class="btn" id="tossBat">BAT</button><button class="btn blue" id="tossBowl">BOWL</button></div>
     <button class="btn alt" id="tossGo">LET'S GO</button>
+  </div>
+</div>
+
+<!-- FIELD EDITOR -->
+<div class="overlay" id="fieldScr">
+  <div class="card">
+    <div class="tag comic big2">SET YOUR FIELD</div>
+    <div class="sub" id="fieldInfo">Drag fielders · tap a preset</div>
+    <div class="presets"><button data-p="attack">ATTACK</button><button data-p="balanced">BALANCED</button><button data-p="defend">DEFEND</button><button data-p="offside">OFF SIDE</button><button data-p="legside">LEG SIDE</button></div>
+    <canvas id="fieldCv" width="400" height="400"></canvas>
+    <div id="fieldMsg" class="msg"></div>
+    <button class="btn" id="fieldDone">DONE</button>
   </div>
 </div>
 

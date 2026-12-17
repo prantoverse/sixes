@@ -109,7 +109,8 @@ function startOver() {
 }
 function beginOver(homes) {
   const I = cur();
-  I.homes = homes || SIM.makeField(I.over, I.hist);
+  const keep = I.customField && I.homes && I.homes.filter(SIM.isOutside).length <= SIM.maxOutside(I.over);
+  I.homes = homes || (keep ? I.homes : SIM.makeField(I.over, I.hist));
   placeFielders(I);
   setState('overstart');
   const last = I.over === M.overs - 1;
@@ -122,7 +123,7 @@ function placeFielders(I) {
   if (k < 0 || k === I.curBowler) k = ft.players.findIndex((p, i) => i !== I.curBowler);
   const others = ft.players.map((p, i) => i).filter(i => i !== k && i !== I.curBowler);
   const old = fielders, hs = SIM.mirrorHomes(I.homes, SIM.hand(striker()));
-  BAT.x = 0.3 * SIM.hand(striker());
+  BAT.hand = SIM.hand(striker()); BAT.x = SIM.BAT_OFFSET * BAT.hand;
   fielders = [0, 1, 2, 3].map(j => ({ x: old[j] ? old[j].x : hs[j].x, y: old[j] ? old[j].y : hs[j].y, hx: hs[j].x, hy: hs[j].y, deep: hs[j].deep, role: 'field', pl: ft.players[others[j]], pose: 'idle' }));
   fielders.push({ x: 0, y: 14.2, hx: 0, hy: 14.2, role: 'keeper', pl: ft.players[k], pose: 'crouch' });
   const la = ft.players[I.curBowler].arm === 'L';
@@ -133,7 +134,7 @@ let lastHand = 1;
 function applyHand(announce) {
   if (!M || fielders.length < 6 || !cur().homes) return;
   const h = SIM.hand(striker()), hs = SIM.mirrorHomes(cur().homes, h);
-  BAT.x = 0.3 * h;
+  BAT.hand = h; BAT.x = SIM.BAT_OFFSET * h;
   for (let j = 0; j < 4; j++) { fielders[j].hx = hs[j].x; fielders[j].hy = hs[j].y; }
   if (announce && h !== lastHand) ticker((h < 0 ? 'Left-hander' : 'Right-hander') + ' on strike. Field flips!');
   lastHand = h;
@@ -153,18 +154,20 @@ function startDelivery(d) {
   umpSignal = null;
   D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0;
   applyHand(false); snapHome();
-  fielders[5].x = d.leftArm ? -0.7 : 0.7; fielders[5].y = -24;
+  fielders[5].x = d.rx * 1.4; fielders[5].y = -24;
   $('bowlbar').classList.add('hide'); hint('');
   setState('runup');
 }
-let bowlSwing = 0, meterOn = false, meterT0 = 0, kbTarget = null;
+let bowlSwing = 0, meterOn = false, meterT0 = 0, kbTarget = null, bowlAround = false;
+// which side of the stumps the bowler runs in (+x or -x); non-striker stands on the other side
+const runSide = () => { const rx = D && state !== 'await_bowl' && state !== 'overstart' ? D.rx : SIM.releaseX(bowlerP() ? bowlerP().arm : 'R', localBowls() ? bowlAround : false); return Math.sign(rx) || 1; };
 function meterVal() { const x = ((now - meterT0) / 1.15) % 2; return x < 1 ? x : 2 - x; }
 function startMeter() { meterOn = true; meterT0 = now; $('meter').classList.remove('hide'); hint(isTouch ? 'TAP to bowl · stop before the red!' : 'SPACE to bowl · stop before the red!'); }
 function lockMeter() { const sp = meterVal(); meterOn = false; $('meter').classList.add('hide'); const t = bowlTarget || kbTarget; bowlTarget = null; humanBowl(t, sp); }
 function humanBowl(target, speed = 0.6) {
   const kind = bowlKind || SIM.kindsFor(bowlerP())[0][0];
   const sw = bowlSwing * SIM.hand(striker());   // out-swing moves away from the batter (to his off side)
-  const d = SIM.makeDelivery(kind, target, bowlerP(), mixedPair(), speed, sw);
+  const d = SIM.makeDelivery(kind, target, bowlerP(), mixedPair(), speed, sw, bowlAround);
   if (room) room.send('bowl', { D: d, bowler: cur().curBowler, homes: cur().homes, over: cur().over, ball: cur().balls });
   startDelivery(d);
 }
@@ -177,8 +180,10 @@ function showBowlUI() {
   const canSwing = bowlerP().style !== 'spin';
   $('swings').innerHTML = canSwing ? [[-1, '↩ IN-SWING'], [0, 'NO SWING'], [1, 'OUT-SWING ↪']].map(([v, l]) => '<button data-s="' + v + '" class="' + (v === bowlSwing ? 'on' : '') + '">' + l + '</button>').join('') : '';
   if (!canSwing) bowlSwing = 0;
+  $('sideSel').innerHTML = [[false, 'OVER THE WICKET'], [true, 'AROUND THE WICKET']].map(([v, l]) => '<button data-a="' + v + '" class="' + (v === bowlAround ? 'on' : '') + '">' + l + '</button>').join('');
+  $('sideSel').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bowlAround = b.dataset.a === 'true'; showBowlUI(); });
   $('swings').querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bowlSwing = +b.dataset.s; showBowlUI(); });
-  $('bh').textContent = isTouch ? 'Drag the target on the pitch · let go · tap to stop the meter' : '←→↑↓/WASD aim · 1-4 delivery · Q/E swing · SPACE meter';
+  $('bh').textContent = isTouch ? 'Drag the target on the pitch · let go · tap to stop the meter' : '←→↑↓/WASD aim · 1-4 delivery · Q/E swing · SPACE meter · F field · R over/around';
   if (!kbTarget) kbTarget = { x: 0.15 * SIM.hand(striker()), y: BAT.y - 5 };
   $('bowlbar').classList.remove('hide');
 }
@@ -266,6 +271,7 @@ addEventListener('keydown', e => {
     if (/^Digit[1-4]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (kinds[i]) { bowlKind = kinds[i][0]; showBowlUI(); } }
     if (e.code === 'KeyQ' || e.code === 'KeyE') { const v = e.code === 'KeyQ' ? -1 : 1; bowlSwing = bowlSwing === v ? 0 : v; if (bowlerP().style !== 'spin') showBowlUI(); }
     if (e.code === 'Space') { if (meterOn) lockMeter(); else startMeter(); }
+    if (e.code === 'KeyR') { bowlAround = !bowlAround; showBowlUI(); }
   }
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
@@ -377,7 +383,7 @@ function update(dt) {
     }
     case 'runup': {
       const u = clamp(st / 1.15, 0, 1), f = fielders[5];
-      f.x = D.leftArm ? -0.7 : 0.7; f.y = lerp(-24, -10.4, u); f.pose = u < 0.8 ? 'run' : 'bowl'; f.e = (u - 0.8) / 0.4; f.face = 0;
+      f.x = D.rx * 1.4; f.y = lerp(-24, -10.4, u); f.pose = u < 0.8 ? 'run' : 'bowl'; f.e = (u - 0.8) / 0.4; f.face = 0;
       if (Math.floor(st * 6) !== Math.floor((st - dt) * 6)) sfx('step');
       if (u >= 1) {
         setState('delivery'); showSpeed(D);
@@ -532,6 +538,7 @@ function buildView(dt) {
   const I = cur();
   const tense = state === 'runup' || state === 'delivery';
   v.field = fielders.map(f => ({ x: f.x, y: f.y, pose: tense && f.role === 'field' && f.pose === 'idle' ? 'ready' : f.pose, e: f.e, face: f.face, leftArm: f.leftArm }));
+  v.ump = { x: -runSide() * 0.3, y: -13.2 };
   if (state === 'result' && umpSignal) v.umpPose = umpSignal;
   else if (state === 'result' && HIT && HIT.kind === 'six') v.umpPose = 'sixsig';
   else if (state === 'result' && ((HIT && HIT.kind === 'caught') || stumpsHit) && I.b[I.striker] && (I.wkts > 0)) v.umpPose = 'appeal';
@@ -551,7 +558,8 @@ function buildView(dt) {
   if (stumpsHit && state === 'result') pose = 'sad';
   const sY = prog > 0 ? runY(BAT.y, -10.3) : BAT.y, nY = prog > 0 ? runY(-10.3, BAT.y) : -10.3;
   v.bat.push({ x: prog > 0 ? 0.9 : BAT.x, y: sY, pose, e, theta: swingAim.theta, loft: swingAim.loft, block: swingAim.block, left: striker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? 0 : Math.PI) : null });
-  v.bat.push({ x: -0.9, y: nY, pose: running ? 'run' : 'idle', left: nonStriker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? Math.PI : 0) : 0.4 });
+  const nsx = -runSide() * 1.1;
+  v.bat.push({ x: running ? -0.9 : nsx, y: nY, pose: running ? 'run' : 'idle', left: nonStriker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? Math.PI : 0) : 0.4 });
   // ball
   if (state === 'delivery' && D) v.ball = SIM.ballAt(D, st);
   else if ((state === 'hit' || state === 'result') && HIT) { v.ball = SIM.hitBallPos(HIT, state === 'hit' ? st : HIT.end, fielders); if (HIT.kind === 'six' && state === 'result') v.ball = null; }
@@ -864,6 +872,74 @@ function tossResult(title, text, onGo) {
   $('tossTitle').textContent = title; $('tossText').textContent = text; $('tossBtns').style.display = 'none';
   $('tossGo').style.display = onGo ? '' : 'none'; if (onGo) $('tossGo').onclick = onGo;
 }
+// ---------- field editor (bowling side) ----------
+// edits the field as the bowler sees it (TV view: batter at top, screen-left = +x); stored canonical (right-hander)
+let fe = null;
+function openFieldEditor() {
+  const I = cur(), h = SIM.hand(striker());
+  fe = { h, homes: SIM.mirrorHomes(I.homes, h).map(o => ({ ...o })), drag: -1 };
+  show('fieldScr', true); drawField();
+}
+function feScale(cv) { return cv.width / 2 / (SIM.R + 3); }
+function feToScreen(cv, o) { const s = feScale(cv); return [cv.width / 2 - o.x * s, cv.height / 2 - o.y * s]; }
+function feToWorld(cv, px, py) { const s = feScale(cv); return { x: (cv.width / 2 - px) / s, y: (cv.height / 2 - py) / s }; }
+function feRuleCheck(homes) {
+  const max = SIM.maxOutside(cur().over), out = homes.filter(SIM.isOutside).length;
+  return { out, max, ok: out <= max };
+}
+function drawField() {
+  const cv = $('fieldCv'), g = cv.getContext('2d'), W = cv.width, s = feScale(cv), c = W / 2;
+  g.clearRect(0, 0, W, W);
+  g.fillStyle = '#45bd52'; g.beginPath(); g.arc(c, c, SIM.R * s, 0, 7); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+  g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(c, c, SIM.RING * s, 0, 7); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#e3cf96'; g.fillRect(c - 1.5 * s, c - 11 * s, 3 * s, 22 * s);
+  const dot = (o, col, r, label) => { const [x, y] = feToScreen(cv, o); g.fillStyle = col; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); if (label) { g.font = '800 11px Nunito, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(label, x, y - r - 4); g.fillStyle = '#fff'; g.fillText(label, x, y - r - 4); } };
+  dot({ x: SIM.BAT_OFFSET * fe.h, y: SIM.BAT.y }, '#1fbf5f', 7);
+  dot({ x: 0, y: 14.2 }, '#2f6bff', 6);
+  dot({ x: 0.9, y: -9 }, '#2f6bff', 6);
+  const chk = feRuleCheck(fe.homes);
+  fe.homes.forEach((o, i) => dot(o, SIM.isOutside(o) ? '#ffe14a' : '#6ee7ff', 11, SIM.posName({ x: o.x * fe.h, y: o.y })));
+  $('fieldInfo').textContent = 'Outside the ring: ' + chk.out + ' / ' + chk.max + (cur().over < PP_OVERS ? ' (powerplay)' : '') + ' · drag to move';
+}
+(function fieldInput() {
+  const cv = $('fieldCv');
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener('pointerdown', e => {
+    if (!fe) return; const [px, py] = pos(e);
+    let best = -1, bd = 30;
+    fe.homes.forEach((o, i) => { const [x, y] = feToScreen(cv, o); const d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = i; } });
+    fe.drag = best; if (best >= 0) { fe.prev = { ...fe.homes[best] }; cv.setPointerCapture(e.pointerId); }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!fe || fe.drag < 0) return; const [px, py] = pos(e); let p = feToWorld(cv, px, py);
+    const r = Math.hypot(p.x, p.y); if (r > SIM.R - 3) { p.x *= (SIM.R - 3) / r; p.y *= (SIM.R - 3) / r; }
+    if (Math.abs(p.x) < 2.2 && Math.abs(p.y) < 12) p.x = p.x < 0 ? -2.2 : 2.2;   // keep off the pitch
+    fe.homes[fe.drag] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2), deep: Math.hypot(p.x, p.y) > SIM.RING };
+    $('fieldMsg').textContent = feRuleCheck(fe.homes).ok ? '' : 'Too many outside the ring!';
+    drawField();
+  });
+  const up = () => {
+    if (!fe || fe.drag < 0) return;
+    if (!feRuleCheck(fe.homes).ok) { fe.homes[fe.drag] = fe.prev; $('fieldMsg').textContent = 'Powerplay rule: max ' + SIM.maxOutside(cur().over) + ' outside the ring'; }
+    fe.drag = -1; drawField();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  document.querySelectorAll('.presets button').forEach(b => b.onclick = () => {
+    if (!fe) return;
+    fe.homes = SIM.FIELD_PRESETS[b.dataset.p](cur().over).map(o => ({ ...o, x: o.x * fe.h }));
+    $('fieldMsg').textContent = ''; drawField();
+  });
+  $('fieldDone').onclick = () => {
+    if (!fe) return; const I = cur();
+    I.homes = SIM.mirrorHomes(fe.homes, fe.h);           // back to canonical
+    I.customField = true; fe = null;
+    hideAll(true); applyHand(false); showBowlUI();
+    ticker('Field set. ' + I.homes.filter(SIM.isOutside).length + ' out on the boundary.');
+  };
+  $('fieldBtn').onclick = e => { e.stopPropagation(); if (M && localBowls() && state === 'await_bowl' && !meterOn) openFieldEditor(); };
+  addEventListener('keydown', e => { if (e.code === 'KeyF' && M && localBowls() && state === 'await_bowl' && !meterOn && !fe) openFieldEditor(); });
+})();
 function beginRoomMatch(hostBats, hostSquad, hostName, guestSquad, guestName, overs) {
   const host = room.host;
   const teams = [team(hostName, hostSquad, host ? 'human' : 'remote', 0), team(guestName, guestSquad, host ? 'remote' : 'human', 1)];

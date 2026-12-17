@@ -243,7 +243,7 @@ export function render(view, t, dt) {
     if (b.pose === 'stance' || b.pose === 'back' || b.pose === 'swing') { s.root.rotation.y = Math.PI / 2; s.batPose(b.pose, b.e || 0, t, b.theta || 0, b.loft || 0, b.block); }
     else { s.root.rotation.y = b.face != null ? b.face : Math.PI; s.pose(b.pose, t + i * 3, b.e || 0); }
   });
-  const u = sticks.ump; u.root.position.copy(V(-1.0, -12.6, 0)); u.root.rotation.y = 0.05; u.pose(view.umpPose || 'idle', t * 0.8, 0);
+  const u = sticks.ump; const up = view.ump || { x: 0.3, y: -13.2 }; u.root.position.copy(V(up.x, up.y, 0)); u.root.rotation.y = 0.05; u.pose(view.umpPose || 'idle', t * 0.8, 0);
   // ball
   if (view.ball) {
     ball.visible = ballShadow.visible = true;
