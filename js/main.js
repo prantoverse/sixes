@@ -115,7 +115,7 @@ function beginOver(homes) {
   placeFielders(I);
   setState('overstart');
   const last = I.over === M.overs - 1;
-  banner('OVER ' + (I.over + 1), I.over < PP_OVERS ? 'POWERPLAY · max 2 out' : last ? 'LAST OVER!' : I.over === PP_OVERS ? 'POWERPLAY DONE · field spreads' : bowlerP().name, I.over < PP_OVERS ? '#ff3d6e' : '#111');
+  banner('OVER ' + (I.over + 1), I.over < PP_OVERS ? 'POWERPLAY · max 2 out' : last ? 'LAST OVER!' : I.over === PP_OVERS ? 'POWERPLAY DONE · field spreads' : bowlerP().name, I.over < PP_OVERS ? '#ff3d6e' : '#111', 1800);
   updateHUD();
 }
 function placeFielders(I) {
@@ -337,7 +337,7 @@ function applyBall(o) {
   const I = cur(), bt = batTeam(), bw = bowlTeam();
   const sb = I.b[I.striker], spl = bt.players[I.striker], bpl = bw.players[I.curBowler];
   const fig = I.fig[I.curBowler] || (I.fig[I.curBowler] = { balls: 0, runs: 0, wkts: 0, dots: 0 });
-  const legal = !o.extra, ex = o.extra ? 1 : 0;
+  const legal = !o.extra, ex = o.extra ? 1 : 0, runsBefore = I.runs, batBefore = sb.runs;
   I.runs += o.runs + ex; I.extras = (I.extras || 0) + ex; sb.runs += o.runs;
   if (o.extra !== 'wd') sb.balls++;
   if (legal) { I.balls++; fig.balls++; }
@@ -350,6 +350,7 @@ function applyBall(o) {
   if (o.runs === 4) { I.fours++; sb.fours++; ms.fours++; }
   if (o.fielder) mstat(o.fielder).fielded++;
   streaks(I, fig, o);
+  milestones(I, runsBefore, batBefore, sb, spl.name);
   I.overBalls.push(o.out ? 'W' : o.extra ? (o.extra === 'wd' ? 'Wd' : 'Nb' + (o.runs ? o.runs : '')) : String(o.runs));
   if (o.out) {
     I.wkts++; sb.out = true; fig.wkts++; mb.wkts++;
@@ -643,6 +644,7 @@ function buildView(dt) {
   else if (ptr && ptr.mode === 'bat') e = 1;
   if (running) pose = 'run';
   if (HIT && HIT.kind === 'six' && (state === 'hit' && st > 0.6 || state === 'result')) pose = 'cheer';
+  if (now < celebrateUntil && (state === 'result' || state === 'await_bowl' || state === 'overstart' || state === 'picking')) pose = 'cheer';
   if (HIT && HIT.kind === 'caught' && state === 'result') pose = 'sad';
   if (stumpsHit && state === 'result') pose = 'sad';
   const sY = prog > 0 ? runY(BAT.y, -10.3) : BAT.y, nY = prog > 0 ? runY(-10.3, BAT.y) : -10.3;
@@ -715,7 +717,11 @@ const SLEDGE = {
   notout: ['Bachli! Agami ball-e dekha hobe 😤']
 };
 const sledge = k => Math.random() < 0.85 ? pick(SLEDGE[k]) : '';
+// ---------- FX queue: event pop-ups show instantly; banners queue behind them instead of stacking ----------
+let fxFreeAt = 0;
+const nowMs = () => performance.now();
 function comic(text, color, size, burst, top, small, sub) {
+  if (burst || sub) fxFreeAt = Math.max(fxFreeAt, nowMs() + (sub ? 2200 : 1300));
   const el = document.createElement('div'); el.className = 'fx' + (small ? ' small' : '') + (sub ? ' withsub' : '');
   const sz = Math.min(size, innerWidth * 0.16 * size / 60);
   el.style.top = top || '38%';
@@ -741,11 +747,33 @@ const XTRA_STREAK = {
   3: ['TIN TA TANA!!', ['Wide er dokan khule bosheche 🏪', 'Ei rate-e to batting-i lagbe na 😂', 'Captain matha-y haat diye boshe ase 🤦']],
   4: ['EXTRAS PARTY!', ['Run-er Eid mubarak! 🎉', 'Umpire ekhon gym kore ashche, haat dui ta ekdom fit 🏋️', 'Bowler ke ekta GPS kine dao keu 🛰️']]
 };
+// ---------- milestones: team 50/100/150/200, batter 50/100 ----------
+const TEAM_MS = {
+  50: ['FIFTY UP!', ['Gallery-te dhol baje 🥁', 'Hafsenchuri team-er! Chalo chalo 🚀']],
+  100: ['HUNDRED UP!', ['Para-r shobai chhade utheche 🏠', 'Shotok! Mishti bitoron hobe 🍬']],
+  150: ['150 UP!', ['Scoreboard operator ghame bhije gese 😅', 'Ei rate-e to 200 o hobe mama!']],
+  200: ['200!!!', ['Eita cricket na, carnival 🎡', 'Bowler-der jonno ekta minute nirobota 🕯️']]
+};
+const BAT_MS = {
+  50: ['FIFTY!', ['Hafsenchuri! Bat tulo, helmet khulo 🎩', 'Fifty! Ammu TV-r shamne kandche 🥹', 'Ei to amader chele! 💪']],
+  100: ['CENTURY!!!', ['SHOTOK! Ei innings-er golpo nati-natni shunbe 👴', 'Century! Biye-r proposal ashte shuru korbe 💍']]
+};
+let celebrateUntil = 0;
+function milestones(I, before, batBefore, batter, name) {
+  for (const m of [50, 100, 150, 200]) if (before < m && I.runs >= m) {
+    const [t, subs] = TEAM_MS[m]; banner(t, pick(subs), '#1fbf5f'); crowdCheer(0.8); burstConfetti(0, 0, 3, 160, 9);
+  }
+  for (const m of [50, 100]) if (batBefore < m && batter.runs >= m) {
+    const [t, subs] = BAT_MS[m]; banner(t + ' · ' + name.split(' ').pop().toUpperCase(), pick(subs), '#d4a017');
+    crowdCheer(1); burstConfetti(BAT.x, BAT.y, 2, 260, 8); celebrateUntil = now + 3.5; sfx('crowd');
+    ticker(name + ' brings up ' + (m === 50 ? 'a fifty' : 'a HUNDRED') + '! Bat raised to the dressing room.');
+  }
+}
 function streaks(I, fig, o) {
   fig.xStreak = o.extra ? (fig.xStreak || 0) + 1 : 0;   // wides / no-balls in a row from this bowler
   if (fig.xStreak >= 2) {
     const n = fig.xStreak, [t, subs] = XTRA_STREAK[Math.min(n, 4)];
-    setTimeout(() => { banner(n > 4 ? n + ' TANA EXTRAS!' : t, pick(subs), '#ff9f1c'); sfx('ooh'); }, 1100);
+    banner(n > 4 ? n + ' TANA EXTRAS!' : t, pick(subs), '#ff9f1c');
     ticker(n + (o.extra === 'wd' ? ' wides' : ' extras') + ' in a row! ' + pick(['Gift er pore gift!', 'Free runs, free runs!', 'Batting team chill korche 😎']));
   }
   if (o.extra === 'wd') return;                      // wides don't break the six/wicket streaks
@@ -754,19 +782,25 @@ function streaks(I, fig, o) {
   const n6 = I.sixStreak, nw = fig.wStreak;
   if (n6 >= 2) {
     const [t, subs] = SIX_STREAK[Math.min(n6, 6)];
-    setTimeout(() => { banner(n6 > 6 ? n6 + ' IN A ROW?!' : t, pick(subs), '#ff3d6e'); sfx('crowd'); crowdCheer(1); }, 900);
+    banner(n6 > 6 ? n6 + ' IN A ROW?!' : t, pick(subs), '#ff3d6e'); crowdCheer(1);
     ticker(n6 + ' sixes in a row! ' + pick(['Kono thamathami nai!', 'Ki shuru holo eta!', 'The bowler wants his mum.']));
   }
   if (nw >= 2) {
     const [t, subs] = WK_STREAK[Math.min(nw, 5)];
-    setTimeout(() => { banner(t, pick(subs), nw >= 3 ? '#e8323c' : '#2f6bff'); if (nw >= 3) { sfx('crowd'); crowdCheer(1); burstConfetti(0, 0, 3, 220, 10); } }, 1000);
+    banner(t, pick(subs), nw >= 3 ? '#e8323c' : '#2f6bff'); if (nw >= 3) { crowdCheer(1); burstConfetti(0, 0, 3, 220, 10); }
   }
 }
-function banner(a, s, col) {
-  const el = document.createElement('div'); el.className = 'banner';
-  el.style.background = col || '#111';
-  el.innerHTML = '<div class="a">' + a + '</div>' + (s ? '<div class="s">' + s + '</div>' : '');
-  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2300);
+// ttl: drop the banner if it would have to wait longer than this (e.g. 'OVER 3' once the next ball is under way)
+function banner(a, s, col, ttl = 6000) {
+  const t = nowMs(), start = Math.max(t, fxFreeAt);
+  if (start - t > ttl) return;
+  fxFreeAt = start + 2500;
+  setTimeout(() => {
+    const el = document.createElement('div'); el.className = 'banner';
+    el.style.background = col || '#111';
+    el.innerHTML = '<div class="a">' + a + '</div>' + (s ? '<div class="s">' + s + '</div>' : '');
+    $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2300);
+  }, start - t);
 }
 let timingTO = 0;
 function showTiming(tierN, dt) {

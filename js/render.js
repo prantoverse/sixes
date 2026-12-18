@@ -171,7 +171,11 @@ function buildDynamic() {
   guideLine = mk(3, 0xffffff, 0.55, true);
   bounceMark = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.26, 24), new THREE.MeshBasicMaterial({ color: 0xff3d6e, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
   bounceMark.rotation.x = -Math.PI / 2; bounceMark.visible = false; scene.add(bounceMark);
-  targetMark = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.52, 28), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+  // blue core + white rim + dark outline: readable on the tan pitch and for colour-blind players
+  targetMark = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0x1557ff, side: THREE.DoubleSide, depthWrite: false }));
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthWrite: false })); rim.position.z = 0.001; targetMark.add(rim);
+  const edge = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.66, 32), new THREE.MeshBasicMaterial({ color: 0x0a0f2c, side: THREE.DoubleSide, depthWrite: false })); targetMark.add(edge);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.1, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthWrite: false })); targetMark.add(dot);
   targetMark.rotation.x = -Math.PI / 2; targetMark.visible = false; scene.add(targetMark);
   // confetti
   const N = 400, geo = new THREE.BufferGeometry();
