@@ -7,17 +7,21 @@ const ease = t => t * t * (3 - 2 * t);
 
 // ---------- materials ----------
 const grad = (() => { const d = new Uint8Array([90, 170, 255]); const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
-export const toon = c => new THREE.MeshToonMaterial({ color: c, gradientMap: grad });
-const OUTLINE = new THREE.ShaderMaterial({
+// toon shading + a rim 'ink line' done in the fragment shader: no duplicate outline meshes needed
+const rimInk = sh => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+    '#include <dithering_fragment>\n  float facing = abs(dot(normalize(normal), normalize(vViewPosition)));\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.05, 0.05, 0.07), smoothstep(0.42, 0.22, facing));');
+};
+export const toon = c => { const m = new THREE.MeshToonMaterial({ color: c, gradientMap: grad }); m.onBeforeCompile = rimInk; m.customProgramCacheKey = () => 'toonRim'; return m; };
+export const OUTLINE = new THREE.ShaderMaterial({
   uniforms: { thick: { value: 0.022 } },
   vertexShader: 'uniform float thick; void main(){ vec3 p = position + normal * thick; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
   fragmentShader: 'void main(){ gl_FragColor = vec4(0.06, 0.06, 0.08, 1.0); }',
   side: THREE.BackSide
 });
 const SKIN = toon(0xe8b37f), WHITE = toon(0xf4f4f0), SHOE = toon(0x22252b), BATM = toon(0xeed29a), GRIP = toon(0x1d1d1d), HAT = toon(0xf4f4f0);
-function part(geo, mat, parent, pos, outline = true) {
+function part(geo, mat, parent, pos) {
   const m = new THREE.Mesh(geo, mat); m.castShadow = true; if (pos) m.position.copy(pos);
-  if (outline) { const o = new THREE.Mesh(geo, OUTLINE); m.add(o); }
   parent.add(m); return m;
 }
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);

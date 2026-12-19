@@ -4,7 +4,7 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js';
-import { Player } from './players.js';
+import { Player, OUTLINE } from './players.js';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -28,7 +28,7 @@ export function initRender(canvas) {
   scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x4f8a3a, 1.5));
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
   sun.position.copy(V(-30, -20, 60)); sun.target.position.copy(V(0, 5, 0));
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sunRef = sun;
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 10, far: 160 });
   sun.shadow.bias = -0.0005;
   scene.add(sun, sun.target);
@@ -59,7 +59,7 @@ function canvasTex(w, h, draw, repeat) {
 }
 
 // ---------- static stadium ----------
-let crowd, crowdBase = [];
+let crowd;
 function buildStadium() {
   // grass
   const grass = canvasTex(1024, 1024, (g, w, h) => {
@@ -107,15 +107,21 @@ function buildStadium() {
   const stand = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 96), new THREE.MeshStandardMaterial({ color: 0x5d6f86, side: THREE.DoubleSide, roughness: 0.9 }));
   stand.receiveShadow = true; scene.add(stand);
   const cols = [0xff3d6e, 0xffe14a, 0x6ee7ff, 0xffffff, 0x1fbf5f, 0xe8323c, 0xff9f1c, 0xb388ff, 0x2f6bff];
-  const count = 9000;
-  crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1.0, 0.45), new THREE.MeshStandardMaterial({ roughness: 0.8 }), count);
+  const count = 5000;
+  // crowd bounce runs on the GPU (vertex shader), not 9000 matrix updates per frame on the CPU
+  const crowdMat = new THREE.MeshLambertMaterial();
+  crowdMat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = crowdU.uTime; sh.uniforms.uJump = crowdU.uJump;
+    sh.vertexShader = 'uniform float uTime; uniform float uJump;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n  transformed.y += max(0.0, sin(uTime * 14.0 + float(gl_InstanceID) * 1.7)) * 0.35 * uJump;');
+  };
+  crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1.0, 0.45), crowdMat, count);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
   for (let i = 0; i < count; i++) {
     const tierI = (Math.random() * 9) | 0, a = Math.random() * Math.PI * 2, r = R + 5 + tierI * 2 + 1 + Math.random() * 0.6, h = 1.6 + tierI * 1.3 + 0.4;
     const p = V(Math.cos(a) * r, Math.sin(a) * r, h);
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + Math.PI / 2);
     m4.compose(p, q, s); crowd.setMatrixAt(i, m4); crowd.setColorAt(i, c.setHex(cols[(Math.random() * cols.length) | 0]));
-    crowdBase.push(p.clone());
   }
   scene.add(crowd);
   // floodlights
@@ -127,18 +133,37 @@ function buildStadium() {
     lamp.position.copy(V(Math.cos(a) * r, Math.sin(a) * r, 35)); lamp.lookAt(0, 0, 0); scene.add(lamp);
   }
 }
-let crowdJump = 0;
-export function crowdCheer(power = 1) { crowdJump = Math.max(crowdJump, power); }
-function animCrowd(t) {
-  if (crowdJump <= 0.01) return;
-  crowdJump *= 0.985;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-  for (let i = 0; i < crowdBase.length; i += 1) {
-    p.copy(crowdBase[i]); p.y += Math.max(0, Math.sin(t * 14 + i * 1.7)) * 0.35 * crowdJump;
-    crowd.getMatrixAt(i, m4); m4.decompose(new THREE.Vector3(), q, s); m4.compose(p, q, s); crowd.setMatrixAt(i, m4);
-  }
-  crowd.instanceMatrix.needsUpdate = true;
+const crowdU = { uTime: { value: 0 }, uJump: { value: 0 } };
+export function crowdCheer(power = 1) { crowdU.uJump.value = Math.max(crowdU.uJump.value, power); }
+function animCrowd(t) { crowdU.uTime.value = t; crowdU.uJump.value *= 0.985; }
+
+// ---------- graphics quality: auto-detect, step down if frames are slow ----------
+let sunRef = null, quality = 'high';
+export const QUALITY = ['high', 'medium', 'low'];
+export function setQuality(q) {
+  quality = q;
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 1.5) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 0.8));
+  renderer.setSize(W, H);
+  if (sunRef) sunRef.castShadow = q === 'high';           // players already have blob shadows
+  if (crowd) crowd.count = q === 'low' ? 2200 : 5000;
+  scene.traverse(o => { if (o.material === OUTLINE) o.visible = q !== 'low'; });   // cartoon outlines double the draw calls
+  for (const m of lineMats) m.resolution.set(W, H);
 }
+export const getQuality = () => quality;
+let ftAcc = 0, ftN = 0, slowWins = 0, autoQ = true;
+export function setAutoQuality(on) { autoQ = on; slowWins = 0; ftAcc = ftN = 0; }
+function autoTune(dt) {
+  if (!autoQ || dt <= 0) return;
+  ftAcc += dt; ftN++;
+  if (ftAcc < 2) return;
+  const avg = ftAcc / ftN; ftAcc = ftN = 0;
+  if (document.hidden) return;
+  slowWins = avg > 1 / 45 ? slowWins + 1 : 0;              // under ~45 fps for 2 windows in a row: step down
+  if (slowWins >= 2 && quality !== 'low') { setQuality(QUALITY[QUALITY.indexOf(quality) + 1]); slowWins = 0; onQualityChange && onQualityChange(quality); }
+}
+let onQualityChange = null;
+export function onQuality(f) { onQualityChange = f; }
 
 // ---------- dynamic objects ----------
 export const sticks = { field: [], bat: [], ump: null };
@@ -286,7 +311,7 @@ export function render(view, t, dt) {
   else { guideLine.visible = false; bounceMark.visible = false; }
   if (view.target) { targetMark.visible = true; targetMark.position.copy(V(view.target.x, view.target.y, 0.03)); const p = 1 + Math.sin(t * 8) * 0.12; targetMark.scale.set(p, p, p); }
   else targetMark.visible = false;
-  animConfetti(dt); animCrowd(t);
+  animConfetti(dt); animCrowd(t); autoTune(dt);
   // camera
   const fov = camTargets(view, t);
   const k = 1 - Math.exp(-dt * (view.cam === 'chase' ? 3.5 : view.camSnap ? 50 : 3));

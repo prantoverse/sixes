@@ -1,5 +1,5 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen } from './render.js';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality } from './render.js';
 import * as SIM from './sim.js';
 import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js';
 import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js';
@@ -1269,6 +1269,16 @@ $('assistBtn').onclick = e => { e.stopPropagation(); setAssist(profile.assist ==
 $('assistMenu').onclick = () => setAssist(profile.assist === false);
 addEventListener('keydown', e => { if (e.code === 'KeyG') setAssist(profile.assist === false); });
 setAssist(profile.assist !== false);
+// graphics: Auto (starts medium on phones, high on desktop, steps down if it lags) or a fixed level
+function applyGfx() {
+  const g = profile.gfx || 'auto';
+  if (g === 'auto') { setAutoQuality(true); setQuality(matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'); }
+  else { setAutoQuality(false); setQuality(g); }
+  $('gfxBtn').textContent = 'Graphics: ' + (g === 'auto' ? 'AUTO' : g.toUpperCase());
+}
+$('gfxBtn').onclick = () => { const order = ['auto', 'high', 'medium', 'low']; profile.gfx = order[(order.indexOf(profile.gfx || 'auto') + 1) % 4]; saveProfile(profile); applyGfx(); };
+onQuality(q => { $('gfxBtn').textContent = 'Graphics: AUTO (' + q + ')'; });
+applyGfx();
 refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
