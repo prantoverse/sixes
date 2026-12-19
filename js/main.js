@@ -466,6 +466,7 @@ function update(dt) {
     case 'await_bowl': {
       walkHome(dt, 10);
       const side = bowlTeam().side;
+      if (st > 1.2 && Math.random() < 0.004) heckle('idle', 1);
       if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'SHORT FLICK = GROUND · LONGER DRAG = LOFT · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
       if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
@@ -536,16 +537,17 @@ function deliveryUpdate(dt) {
   }
 }
 let umpSignal = null;
-function extraFx(extra) {
+function extraFx(extra) { if (extra) setTimeout(() => heckle('extra', 0.6), 1300);
   if (extra === 'wd') { umpSignal = 'wide'; comic('WIDE!', '#6ee7ff', 56, true, '30%', false, sledge('wide')); const legSide = SIM.ballAt(D, D.T).x * SIM.hand(striker()) < 0; ticker(Math.random() < 0.6 ? pick(DESHI[legSide ? 'wideLeg' : 'wideOff']) : legSide ? 'Wide! Drifting down the leg side.' : 'Wide! Outside the tramline.'); }
   if (extra === 'nb') { umpSignal = 'noball'; comic('NO BALL!', '#ff9f1c', 56, true, '30%', false, sledge('noball')); setTimeout(() => banner('FREE HIT', 'next ball · can\'t be out', '#ff9f1c'), 700); ticker(Math.random() < 0.6 ? pick(DESHI.noball) : 'Overstepped! No ball. Free hit coming up!'); }
 }
 function bowledFx(safe) {
   stumpsHit = { t: now, dir: Math.sign(SIM.ballAt(D, D.T).x || 1) }; sfx('stumps'); shake(0.25);
   if (safe) { comic('NOT OUT!', '#ffe14a', 54, true, null, false, sledge('notout')); ticker(Math.random() < 0.6 ? pick(DESHI.notout) : 'Stumps shattered… but it\'s a ' + (D.noBall ? 'no ball' : 'free hit') + '. Survives!'); return; }
+  setTimeout(() => heckle('wicket', 0.8), 1700);
   comic(pop(['TIMBER!', 'BOWLED!', 'CLEANED UP!'], ['UIRA GESE!', 'GELO RE!', 'SHESH!']), '#ff3d3d', 64, true, null, false, sledge('bowled')); ticker(line('bowled'));
 }
-function dotFx(sw) { if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); else if (Math.random() < 0.6) comic('BEATEN!', '#cfd8d3', 34, false, '42%', false, sledge('beaten')); ticker(line('dot')); sfx('catch'); }
+function dotFx(sw) { setTimeout(() => heckle('dot', 0.45), 700); if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); else if (Math.random() < 0.6) comic('BEATEN!', '#cfd8d3', 34, false, '42%', false, sledge('beaten')); ticker(line('dot')); sfx('catch'); }
 
 function hitUpdate(dt) {
   const h = HIT, t = st;
@@ -567,8 +569,8 @@ function hitUpdate(dt) {
     }
     if (t >= s.t && !hitFlags.event) {
       hitFlags.event = 1;
-      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pop(['CAUGHT!', 'GONE!', 'OUT!'], ['DHORSE!', 'JAA BARI JAA!', 'OUT RE!']), '#ff3d3d', 66, true, null, false, sledge('caught')); ticker(line('caught')); hitFlags.catchPose = 1; }
-      else if (h.kind === 'dropped') { sfx('ooh'); comic(pop(['BUTTERFINGERS!'], ['HAAT-E TEL!', 'KI KORLI RE!']), '#ff9f1c', 46, true, null, false, sledge('dropped')); ticker(line('dropped')); hitFlags.sad = 1; }
+      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pop(['CAUGHT!', 'GONE!', 'OUT!'], ['DHORSE!', 'JAA BARI JAA!', 'OUT RE!']), '#ff3d3d', 66, true, null, false, sledge('caught')); ticker(line('caught')); hitFlags.catchPose = 1; setTimeout(() => heckle('wicket', 0.8), 1700); }
+      else if (h.kind === 'dropped') { sfx('ooh'); comic(pop(['BUTTERFINGERS!'], ['HAAT-E TEL!', 'KI KORLI RE!']), '#ff9f1c', 46, true, null, false, sledge('dropped')); ticker(line('dropped')); hitFlags.sad = 1; setTimeout(() => heckle('drop', 0.9), 1500); }
       else sfx('catch');
     }
     if (hitFlags.catchPose && t > s.t + 0.4) fl.pose = 'cheer';
@@ -583,10 +585,10 @@ function hitUpdate(dt) {
       shake(0.35); sfx('crowd'); crowdCheer(1);
       comic(pop(['KABOOM!', 'KAPOW!', 'SMAAASH!', 'BOOM!', 'WHAM!'], ['DHAMAKA!', 'JOSHHH!', 'CHHAKKA!', 'BOOM BOOM!', 'MAAMA!!']), '#ffe14a', 80, true, null, false, sledge('six'));
       if (h.dist) setTimeout(() => comic(h.dist + 'm', '#fff', 38, false, '52%', true), 250);
-      fielders[5].pose = 'sad'; ticker(line('six'));
+      fielders[5].pose = 'sad'; ticker(line('six')); setTimeout(() => heckle('six', 0.9), 1600);
     } else if (h.kind === 'four') {
       shake(0.12); sfx('crowd'); crowdCheer(0.5);
-      comic(pop(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!'], ['CHAAR!', 'JHAKAAS!', 'SHEI!']), '#6ee7ff', 58, true, null, false, sledge('four')); ticker(line('four'));
+      comic(pop(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!'], ['CHAAR!', 'JHAKAAS!', 'SHEI!']), '#6ee7ff', 58, true, null, false, sledge('four')); ticker(line('four')); setTimeout(() => heckle('four', 0.6), 1500);
     }
   }
   if (h.kind === 'six' && h.land >= 0 && t >= h.path[h.land].t && !hitFlags.land) { hitFlags.land = 1; const L = h.path[h.land]; burstConfetti(L.x, L.y, 2, 160, 7); }
@@ -686,7 +688,9 @@ const menuFielders = SIM.makeField(0).map(h => ({ x: h.x, y: h.y, pose: 'idle' }
 
 // ================= loop =================
 function frame(tReal) {
-  const rdt = Math.min(0.05, Math.max(0, (tReal - lastReal) / 1000)); lastReal = tReal;
+  const rawDt = Math.max(0, (tReal - lastReal) / 1000);
+  const rdt = Math.min(0.05, rawDt); lastReal = tReal;
+  if (bench) benchTick(rawDt);
   const dt = rdt * timeScale; now += dt;
   if (M && state !== 'end') update(dt);
   if (trailA > 0 && trailA < 1) trailA = Math.max(0, trailA - rdt * 0.6);
@@ -795,6 +799,26 @@ function streaks(I, fig, o) {
   }
 }
 // ttl: drop the banner if it would have to wait longer than this (e.g. 'OVER 3' once the next ball is under way)
+// ---------- crowd heckles: little speech bubbles from the stands ----------
+const FANS = ['🧔', '👳‍♂️', '👩', '🧕', '👴', '🧒', '👨‍🦱', '👵', '🤓', '😎'];
+const HECKLE = {
+  six: ['Eta ki marlo re bhai!! 🔥', 'Mama ball ta amar dike! 🙌', 'Ammu ami TV te! 📺', 'Ar ekta! Ar ekta!', 'Bowler-ke bari pathao!'],
+  four: ['Shabash! 👏', 'Fielder bhai, ghum theke utho!', 'Char! Char! Char!'],
+  wicket: ['Jaa jaa, bari jaa! 👋', 'Ki khela dekhte ashlam re 😩', 'Batting-e ke anse eitare?!', 'Out! Out! Out!'],
+  dot: ['Eii halare bowling-e ke anse?! 😤', 'Mama ekta chhakka maro na!', 'Ghum pacche… 😴', 'Taka ferot chai! 💸', 'Bat ta ghuraiya dekh!'],
+  extra: ['Wide er dokan! 🏪', 'Bowler bhai, chosma lagbe? 🤓', 'Free run, free run! 🎁'],
+  drop: ['Ami dhortam eita! 🙋', 'Haat-e tel! 🫠', 'Bhai tumi bari jao!'],
+  idle: ['Chhakka chai! Chhakka chai! 🎶', 'Ole ole ole 🎵', 'Bhai ekta selfie! 🤳', 'Captain, amake namao! 🙋', 'Fuchka wala kothay? 🥟']
+};
+let lastHeckle = 0;
+function heckle(kind, chance = 0.7) {
+  if (!M || Math.random() > chance || nowMs() - lastHeckle < 1400) return;
+  lastHeckle = nowMs();
+  const el = document.createElement('div'); el.className = 'heckle';
+  el.style.left = (innerWidth < 600 ? 34 + Math.random() * 32 : 25 + Math.random() * 50) + '%'; el.style.top = (innerWidth < 600 ? 17 : 12) + Math.random() * 9 + '%';
+  el.innerHTML = '<span class="face">' + pick(FANS) + '</span>' + pick(HECKLE[kind]);
+  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2600);
+}
 function banner(a, s, col, ttl = 6000) {
   const t = nowMs(), start = Math.max(t, fxFreeAt);
   if (start - t > ttl) return;
@@ -1270,15 +1294,36 @@ $('assistMenu').onclick = () => setAssist(profile.assist === false);
 addEventListener('keydown', e => { if (e.code === 'KeyG') setAssist(profile.assist === false); });
 setAssist(profile.assist !== false);
 // graphics: Auto (starts medium on phones, high on desktop, steps down if it lags) or a fixed level
+// ---------- "Optimising for your device": time the stadium at Ultra for ~2s, then pick a tier ----------
+let bench = null, detected = null;
+const BENCH_LINES = ['Pitch roller chalano hocche…', 'Crowd-ke cha dewa hocche ☕', 'Umpire-er chosma mucha hocche 👓', 'Stump-e glue lagano hocche 🧴', 'Floodlight-er bulb bodlano hocche 💡', 'Ball-e thuthu dewa nishedh, polish hocche ✨'];
+function startBench() {
+  setAutoQuality(false); setQuality('ultra');
+  bench = { t: 0, n: 0, sum: 0, warm: 0.6, len: 2.2, line: 0 };
+  $('loadScr').classList.add('show'); $('loadLine').textContent = BENCH_LINES[0];
+}
+function benchTick(raw) {
+  const b = bench; b.t += Math.min(raw, 0.25);
+  if (b.t > b.warm) { b.n++; b.sum += raw; }
+  $('loadBar').style.width = Math.min(100, b.t / b.len * 100) + '%';
+  const li = Math.min(BENCH_LINES.length - 1, Math.floor(b.t / b.len * BENCH_LINES.length));
+  if (li !== b.line) { b.line = li; $('loadLine').textContent = BENCH_LINES[li]; }
+  if (b.t < b.len) return;
+  const ms = b.n ? b.sum / b.n * 1000 : 50;
+  detected = ms < 13 ? 'ultra' : ms < 20 ? 'high' : ms < 34 ? 'medium' : 'low';
+  bench = null;
+  $('loadTier').textContent = detected.toUpperCase() + ' mode · ' + Math.round(1000 / ms) + ' fps at full settings';
+  setTimeout(() => { $('loadScr').classList.remove('show'); applyGfx(); }, 700);
+}
 function applyGfx() {
   const g = profile.gfx || 'auto';
-  if (g === 'auto') { setAutoQuality(true); setQuality(matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'); }
+  if (g === 'auto') { setQuality(detected || (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high')); setAutoQuality(true); }
   else { setAutoQuality(false); setQuality(g); }
-  $('gfxBtn').textContent = 'Graphics: ' + (g === 'auto' ? 'AUTO' : g.toUpperCase());
+  $('gfxBtn').textContent = 'Graphics: ' + (g === 'auto' ? 'AUTO (' + (detected || 'auto') + ')' : g.toUpperCase());
 }
-$('gfxBtn').onclick = () => { const order = ['auto', 'high', 'medium', 'low']; profile.gfx = order[(order.indexOf(profile.gfx || 'auto') + 1) % 4]; saveProfile(profile); applyGfx(); };
+$('gfxBtn').onclick = () => { const order = ['auto', 'ultra', 'high', 'medium', 'low']; profile.gfx = order[(order.indexOf(profile.gfx || 'auto') + 1) % order.length]; saveProfile(profile); applyGfx(); };
 onQuality(q => { $('gfxBtn').textContent = 'Graphics: AUTO (' + q + ')'; });
-applyGfx();
+if ((profile.gfx || 'auto') === 'auto') startBench(); else applyGfx();
 refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 

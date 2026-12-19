@@ -59,7 +59,7 @@ function canvasTex(w, h, draw, repeat) {
 }
 
 // ---------- static stadium ----------
-let crowd;
+let crowd; const placards = [];
 function buildStadium() {
   // grass
   const grass = canvasTex(1024, 1024, (g, w, h) => {
@@ -107,7 +107,7 @@ function buildStadium() {
   const stand = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 96), new THREE.MeshStandardMaterial({ color: 0x5d6f86, side: THREE.DoubleSide, roughness: 0.9 }));
   stand.receiveShadow = true; scene.add(stand);
   const cols = [0xff3d6e, 0xffe14a, 0x6ee7ff, 0xffffff, 0x1fbf5f, 0xe8323c, 0xff9f1c, 0xb388ff, 0x2f6bff];
-  const count = 5000;
+  const count = 8000;   // allocated for Ultra; lower tiers draw fewer
   // crowd bounce runs on the GPU (vertex shader), not 9000 matrix updates per frame on the CPU
   const crowdMat = new THREE.MeshLambertMaterial();
   crowdMat.onBeforeCompile = sh => {
@@ -124,6 +124,19 @@ function buildStadium() {
     m4.compose(p, q, s); crowd.setMatrixAt(i, m4); crowd.setColorAt(i, c.setHex(cols[(Math.random() * cols.length) | 0]));
   }
   scene.add(crowd);
+  // placard fans in the front rows
+  const SIGNS = [['MAMA CHHAKKA!', '#ffe14a', '#111'], ['AMMU HI 👋', '#fff', '#e8323c'], ['4 6 4 6', '#111', '#ffe14a'], ['BOWLER BHAI\nBASAY JAO', '#ff3d6e', '#fff'], ['OUT HOILE\nBIYE NAI', '#6ee7ff', '#111'],
+    ['KABOOM!', '#ff9f1c', '#111'], ['FREE FUCHKA\nFOR SIX', '#1fbf5f', '#fff'], ['LOAD SHEDDING\nSHESH, SHOT SHURU', '#fff', '#2f6bff'], ['DHAMAKA!', '#e8323c', '#fff'], ['PICK ME\nCAPTAIN 🙋', '#b388ff', '#111']];
+  for (let i = 0; i < 22; i++) {
+    const [txt, bg, fg] = SIGNS[i % SIGNS.length];
+    const tex = canvasTex(256, 128, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = '#111'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; const ls = txt.split('\n'); g.font = 'bold ' + (ls.length > 1 ? 30 : 42) + 'px Impact, sans-serif'; ls.forEach((l, k) => g.fillText(l, w / 2, h / 2 + (k - (ls.length - 1) / 2) * 36)); });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    const a = (i / 22) * Math.PI * 2 + Math.random() * 0.15, tierI = (Math.random() * 3) | 0, r = R + 6 + tierI * 2;
+    sign.position.copy(V(Math.cos(a) * r, Math.sin(a) * r, 1.6 + tierI * 1.3 + 1.9));
+    sign.lookAt(0, sign.position.y, 0);
+    sign.userData = { y0: sign.position.y, ph: Math.random() * 6 };
+    placards.push(sign); scene.add(sign);
+  }
   // floodlights
   for (let i = 0; i < 4; i++) {
     const a = (i + 0.5) / 4 * Math.PI * 2, r = R + 27;
@@ -135,19 +148,26 @@ function buildStadium() {
 }
 const crowdU = { uTime: { value: 0 }, uJump: { value: 0 } };
 export function crowdCheer(power = 1) { crowdU.uJump.value = Math.max(crowdU.uJump.value, power); }
-function animCrowd(t) { crowdU.uTime.value = t; crowdU.uJump.value *= 0.985; }
+function animCrowd(t) {
+  crowdU.uTime.value = t; crowdU.uJump.value *= 0.985;
+  const j = crowdU.uJump.value;
+  for (const p of placards) p.position.y = p.userData.y0 + Math.max(0, Math.sin(t * (6 + j * 8) + p.userData.ph)) * (0.08 + 0.5 * j);
+}
 
 // ---------- graphics quality: auto-detect, step down if frames are slow ----------
 let sunRef = null, quality = 'high';
-export const QUALITY = ['high', 'medium', 'low'];
+export const QUALITY = ['ultra', 'high', 'medium', 'low'];
 export function setQuality(q) {
   quality = q;
   const dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 1.5) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 0.8));
+  renderer.setPixelRatio({ ultra: Math.min(dpr, 2), high: Math.min(dpr, 1.5), medium: Math.min(dpr, 1), low: Math.min(dpr, 0.8) }[q]);
   renderer.setSize(W, H);
-  if (sunRef) sunRef.castShadow = q === 'high';           // players already have blob shadows
-  if (crowd) crowd.count = q === 'low' ? 2200 : 5000;
-  scene.traverse(o => { if (o.material === OUTLINE) o.visible = q !== 'low'; });   // cartoon outlines double the draw calls
+  if (sunRef) {
+    sunRef.castShadow = q === 'ultra' || q === 'high';    // players always have blob shadows
+    const ms = q === 'ultra' ? 2048 : 1536;
+    if (sunRef.shadow.mapSize.x !== ms) { sunRef.shadow.mapSize.set(ms, ms); if (sunRef.shadow.map) { sunRef.shadow.map.dispose(); sunRef.shadow.map = null; } }
+  }
+  if (crowd) crowd.count = { ultra: 8000, high: 5000, medium: 4000, low: 2200 }[q];
   for (const m of lineMats) m.resolution.set(W, H);
 }
 export const getQuality = () => quality;

@@ -181,3 +181,10 @@ html,body{height:100%;overflow:hidden;background:#0d3b1f;font-family:Nunito,syst
 .pc:active{transform:scale(.96)}
 #speed{top:calc(env(safe-area-inset-top) + 124px)!important;font-size:16px!important;max-width:64vw;white-space:normal!important;text-align:center}
 @media (min-width:700px){#speed{top:calc(env(safe-area-inset-top) + 56px)!important}}
+#loadScr{z-index:9;background:radial-gradient(circle at 50% 30%,rgba(31,191,95,.55),#0b1f13 75%)}
+.loadTrack{height:18px;border:3px solid #111;border-radius:10px;background:#fff;overflow:hidden;margin:10px 0 6px;box-shadow:3px 3px 0 #111}
+#loadBar{height:100%;width:0;background:linear-gradient(90deg,#1557ff,#6ee7ff);transition:width .1s}
+.heckle{position:absolute;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:#fff;color:#111;border:2px solid #111;border-radius:14px;padding:4px 10px 4px 6px;font:800 13px 'Nunito',sans-serif;box-shadow:3px 3px 0 #111;white-space:nowrap;max-width:62vw;white-space:normal;animation:heck 2.6s ease-out forwards;pointer-events:none}
+.heckle::after{content:'';position:absolute;bottom:-9px;left:22px;border:7px solid transparent;border-top-color:#111}
+.heckle .face{font-size:18px}
+@keyframes heck{0%{opacity:0;transform:translate(-50%,12px) scale(.6)}10%{opacity:1;transform:translate(-50%,0) scale(1.05)}18%{transform:translate(-50%,0) scale(1)}82%{opacity:1}100%{opacity:0;transform:translate(-50%,-10px)}}
