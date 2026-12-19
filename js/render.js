@@ -148,7 +148,7 @@ function buildDynamic() {
   for (let i = 0; i < 6; i++) sticks.field.push(new Player(scene, { jersey: 0x2f6bff, trim: 0xffe14a, gloves: i === 4, keeper: i === 4, pads: i === 4, helmet: i === 4 ? 0x2f6bff : null }));
   for (let i = 0; i < 2; i++) sticks.bat.push(new Player(scene, { jersey: 0x1fbf5f, trim: 0xe8323c, bat: true, pads: true, gloves: true, helmet: 0x0b5d2e }));
   sticks.ump = new Player(scene, { jersey: 0xf4f4f0, pants: 0x2b2f3a, trim: 0xf4f4f0, umpire: true });
-  ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd31b1b, roughness: 0.35, emissive: 0x330000 }));
+  ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd31b1b, roughness: 0.35, emissive: 0x330000 }));
   ball.castShadow = true; scene.add(ball);
   ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.14, 12), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false }));
   ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
@@ -260,7 +260,8 @@ export function render(view, t, dt) {
     ball.position.copy(V(view.ball.x, view.ball.y, Math.max(0.11, view.ball.z)));
     ballShadow.position.copy(V(view.ball.x, view.ball.y, 0.025));
     const sc = clamp(1 - view.ball.z / 30, 0.3, 1); ballShadow.scale.set(sc, sc, sc);
-    if (view.ballBig) ball.scale.setScalar(view.ballBig); else ball.scale.setScalar(1);
+    // only boost the ball when it's far from the camera, so it never balloons near the lens
+    if (view.ballBig) { const d = camera.position.distanceTo(ball.position); ball.scale.setScalar(clamp(d / 30, 1, view.ballBig)); } else ball.scale.setScalar(1);
   } else ball.visible = ballShadow.visible = false;
   // stumps
   const sh = view.stumps;
@@ -281,7 +282,7 @@ export function render(view, t, dt) {
     for (let i = 0; i <= 20; i++) { const u = i / 20; pts.push({ x: BAT.x + Math.sin(a.theta) * len * u, y: BAT.y - Math.cos(a.theta) * len * u, z: 0.15 + a.loft * len * 0.3 * Math.sin(Math.PI * u) }); }
     setLine(aimLine, pts); aimLine.material.color.setHex(a.defend ? 0xffffff : a.loft > 0 ? 0xffb347 : 0x6ee7ff);
   } else aimLine.visible = false;
-  if (view.guide) { setLine(guideLine, view.guide.pts); if (view.guide.bounce) { bounceMark.visible = true; bounceMark.position.copy(V(view.guide.bounce.x, view.guide.bounce.y, 0.03)); } else bounceMark.visible = false; }
+  if (view.guide) { if (view.guide.pts.length > 1) setLine(guideLine, view.guide.pts); else guideLine.visible = false; if (view.guide.bounce) { bounceMark.visible = true; bounceMark.position.copy(V(view.guide.bounce.x, view.guide.bounce.y, 0.03)); } else bounceMark.visible = false; }
   else { guideLine.visible = false; bounceMark.visible = false; }
   if (view.target) { targetMark.visible = true; targetMark.position.copy(V(view.target.x, view.target.y, 0.03)); const p = 1 + Math.sin(t * 8) * 0.12; targetMark.scale.set(p, p, p); }
   else targetMark.visible = false;

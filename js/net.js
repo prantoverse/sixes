@@ -11,7 +11,24 @@ export function makeCode() {
   return s;
 }
 // returns room handle: { send(type, payload), leave(), me, onMessage, onPeer, onLeave }
+// same-browser rooms over BroadcastChannel (two tabs) — for testing with ?localroom
+function localRoom(code, me) {
+  const bc = new BroadcastChannel('sixes-local-' + code.toUpperCase());
+  const room = { code: code.toUpperCase(), me, peer: null, handlers: {}, on(t, f) { this.handlers[t] = f; return this; } };
+  const post = m => bc.postMessage(m);
+  bc.onmessage = ({ data: m }) => {
+    if (!m || m.from === me.id) return;
+    if (m.kind === 'here') { if (!room.peer) { room.peer = { id: m.from, name: m.name }; post({ kind: 'here', from: me.id, name: me.name }); room.handlers.peer && room.handlers.peer(room.peer); } return; }
+    if (m.kind === 'gone') { room.peer = null; room.handlers.left && room.handlers.left(); return; }
+    const h = room.handlers[m.type]; if (h) h(m.data, m.from);
+  };
+  setTimeout(() => post({ kind: 'here', from: me.id, name: me.name }), 60);
+  room.send = (type, data) => post({ kind: 'msg', type, data: JSON.parse(JSON.stringify(data)), from: me.id });
+  room.leave = () => { post({ kind: 'gone', from: me.id }); bc.close(); };
+  return room;
+}
 export async function joinRoom(cfg, code, me) {
+  if (cfg.localRooms) return localRoom(code, me);
   const sb = await client(cfg);
   const ch = sb.channel('sixes-room-' + code.toUpperCase(), { config: { broadcast: { self: false, ack: false }, presence: { key: me.id } } });
   const room = { code: code.toUpperCase(), me, peer: null, handlers: {}, on(t, f) { this.handlers[t] = f; return this; } };

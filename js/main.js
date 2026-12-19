@@ -6,6 +6,7 @@ import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTR
 import { joinRoom, makeCode } from './net.js';
 
 const CFG = window.SIXES_CONFIG || {};
+CFG.localRooms = new URLSearchParams(location.search).has('localroom');
 const $ = id => document.getElementById(id);
 initRender($('game'));
 let profile = loadProfile();
@@ -36,7 +37,7 @@ function sfx(k) {
   if (k === 'woosh') noise(t, 0.18, 0.15, 'bandpass', 1200, 2);
   if (k === 'step') noise(t, 0.04, 0.08, 'lowpass', 400);
 }
-function setAssist(v) { profile.assist = v; saveProfile(profile); $('assistBtn').classList.toggle('off', !v); $('assistBtn').title = 'Batting guide ' + (v ? 'ON' : 'OFF'); const m = $('assistMenu'); if (m) m.textContent = 'Batting guide: ' + (v ? 'ON' : 'OFF'); }
+function setAssist(v) { profile.assist = v; saveProfile(profile); $('assistBtn').classList.toggle('off', !v); $('assistBtn').title = 'Batting guide (path line, timing ring, wider window) ' + (v ? 'ON' : 'OFF'); const m = $('assistMenu'); if (m) m.textContent = 'Batting guide: ' + (v ? 'ON' : 'OFF'); }
 $('mute').onclick = e => { e.stopPropagation(); audioUnlock(); AU.muted = !AU.muted; $('mute').textContent = AU.muted ? '🔇' : '🔊'; };
 
 // ================= state =================
@@ -663,12 +664,15 @@ function buildView(dt) {
   if (localBowls() && state === 'await_bowl') v.target = bowlTarget || kbTarget;
   if (localBats() && D && (state === 'delivery' || state === 'runup')) {
     v.batZoom = true;
-    v.ballBig = profile.assist !== false ? 2.1 : 1.6;
-    if (profile.assist !== false && state === 'delivery' && st < D.T + 0.1) {
-      const pts = []; for (let t = Math.max(0, st); t <= D.T + 0.12; t += 0.03) pts.push(SIM.ballAt(D, t));
+    v.ballBig = profile.assist !== false ? 1.75 : 1.45;          // max boost; render scales it by distance
+    if (state === 'delivery' && st < D.T + 0.1) {
+      // pitch marker always (bat or bowl, any mode); the path line only with the batting guide
+      const pts = [];
+      if (profile.assist !== false) for (let t = Math.max(0, st); t <= D.T + 0.12; t += 0.03) pts.push(SIM.ballAt(D, t));
       v.guide = { pts, bounce: st < D.t1 + 0.15 ? { x: D.bx, y: D.by } : null };
     }
   }
+  if (!v.guide && localBowls() && D && state === 'delivery' && st < D.t1 + 0.25) v.guide = { pts: [], bounce: { x: D.bx, y: D.by } };   // bowler sees where it pitched
   // camera
   if (state === 'overstart' || state === 'break') v.cam = 'field';
   else if ((state === 'hit' || state === 'result') && HIT) {
@@ -837,7 +841,7 @@ const assistMul = () => profile.assist !== false ? 1.3 : 1;
 let lastSwingDt = null, tbarKey = null;
 function timingBar() {
   const bar = $('tbar');
-  const on = M && profile.assist !== false && localBats() && D && (state === 'delivery' || (state === 'hit' || state === 'result') && lastSwingDt != null);
+  const on = M && localBats() && D && (state === 'delivery' || (state === 'hit' || state === 'result') && lastSwingDt != null);
   if (!on) { bar.classList.remove('on'); if (state !== 'delivery') lastSwingDt = null; return; }
   const A = 0.6, B = 0.3, span = A + B, Z = SIM.timingZones(D, striker(), bowlerP(), assistMul());
   const pos = dt => clamp((dt + A) / span * 100, 0, 100);
