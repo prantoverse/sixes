@@ -197,10 +197,10 @@ function arrowPath(c, w = 6.5, head = 13) {
   const pts = [...L, [last[0] + nx * hw, last[1] + ny * hw], [last[0] + tan[0] * head, last[1] + tan[1] * head], [last[0] - nx * hw, last[1] - ny * hw], ...R.reverse()];
   return 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z';
 }
-function buildFan(spin) {
+function buildFan(spin, svg = $('moveSvg')) {
   const lab = spin ? ['BIG TURN', 'TURN', 'STRAIGHT', 'TURN', 'BIG TURN'] : ['CUTTER', 'SWING', 'STRAIGHT', 'SWING', 'CUTTER'];
   const lx = [30, 70, 130, 190, 230];
-  $('moveSvg').innerHTML = FAN.map((c, i) => '<path class="mv' + (i % 4 === 0 ? ' heavy' : '') + '" d="' + arrowPath(c) + '"/>').join('') +
+  svg.innerHTML = FAN.map((c, i) => '<path class="mv' + (i % 4 === 0 ? ' heavy' : '') + '" d="' + arrowPath(c) + '"/>').join('') +
     lab.map((t, i) => '<text x="' + lx[i] + '" y="' + (i === 2 ? 142 : i % 4 === 0 ? 84 : 142) + '" text-anchor="middle">' + t + '</text>').join('');
 }
 function moveIdx() { const k = Math.floor((now - moveT0) / MOVE_DWELL) % (2 * MOVE_N - 2); return k < MOVE_N ? k : 2 * MOVE_N - 2 - k; }
@@ -1576,8 +1576,20 @@ function helpGo(i) {
   $('hNext').textContent = helpPage === P.length - 1 ? "LET'S PLAY! 🏏" : 'NEXT ▶';
   $('hPages').scrollTop = 0;
 }
-function openHelp(page = 0) { setHelpDev(!isTouch); $('helpScr').classList.add('show'); helpGo(page); }
-function closeHelp() { $('helpScr').classList.remove('show'); if (!profile.seenHelp) { profile.seenHelp = true; saveProfile(profile); } }
+// the bowling page shows the real in-game movement gauge (pace + spin), lighting up like in a match
+let helpFanT = null;
+function helpFanStart() {
+  const svgs = [$('hFanPace'), $('hFanSpin')];
+  buildFan(false, svgs[0]); buildFan(true, svgs[1]);
+  clearInterval(helpFanT); let k = 0;
+  helpFanT = setInterval(() => {
+    if (!$('helpScr').classList.contains('show')) { clearInterval(helpFanT); return; }
+    const c = k % (2 * MOVE_N - 2), i = c < MOVE_N ? c : 2 * MOVE_N - 2 - c; k++;
+    svgs.forEach(sv => sv.querySelectorAll('.mv').forEach((el, j) => el.classList.toggle('on', j === i)));
+  }, 280);
+}
+function openHelp(page = 0) { setHelpDev(!isTouch); $('helpScr').classList.add('show'); helpGo(page); helpFanStart(); }
+function closeHelp() { clearInterval(helpFanT); $('helpScr').classList.remove('show'); if (!profile.seenHelp) { profile.seenHelp = true; saveProfile(profile); } }
 $('openHelp').onclick = () => openHelp(0);
 $('pzHelp').onclick = () => openHelp(M && localBowls() ? 3 : 1);
 $('hPrev').onclick = () => helpGo(helpPage - 1);

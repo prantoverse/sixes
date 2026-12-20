@@ -47,7 +47,7 @@
 
 <div id="bowlbar" class="hide">
   <div id="meter" class="hide"><div class="zone"></div><div id="needle"></div></div>
-  <div id="move" class="hide"><svg id="moveSvg" viewBox="0 0 260 150" aria-label="Movement"></svg></div>
+  <div id="move" class="hide"><svg id="moveSvg" class="moveSvg" viewBox="0 0 260 150" aria-label="Movement"></svg></div>
   <div id="dock"><button id="sideBtn" class="dbtn"></button></div>
   <div class="bh" id="bh"></div>
 </div>
@@ -173,8 +173,11 @@
             <small class="tc">Drag the <b style="color:#1557ff">blue target</b> on the pitch and let go.</small><small class="kb">Arrow keys move the <b style="color:#1557ff">blue target</b>, then SPACE.</small>
             <small>Where it lands picks the ball: near the batter's feet = yorker, short = bouncer. Aim at the stumps!</small></div>
           <div><b>② MOVEMENT</b>
-            <div class="hFan"><span class="hv">⇇</span><span>←</span><span>•</span><span>→</span><span class="hv">⇉</span></div>
-            <small><span class="tc">Tap</span><span class="kb">SPACE</span> when the arrow you want lights up. Middle = straight. Small = swing / spin. Big outer ones = <b>cutters</b> (pace) or <b>big turn</b> (spin), but slower. Bad timing = wrong ball!</small></div>
+            <div class="hFanRow">
+              <div class="hMoveBox"><svg id="hFanPace" class="moveSvg" viewBox="0 0 260 150" aria-label="Pace movement"></svg><i>PACE</i></div>
+              <div class="hMoveBox"><svg id="hFanSpin" class="moveSvg" viewBox="0 0 260 150" aria-label="Spin movement"></svg><i>SPIN</i></div>
+            </div>
+            <small>The arrows light up one by one. <span class="tc">Tap</span><span class="kb">Press SPACE</span> when the one you want is lit. Middle = <b>straight</b>. Inner arrows = <b>swing</b> (pace) / <b>turn</b> (spin). The big outer arrows (they light up <b>white</b>) = <b>cutters</b> / <b>big turn</b>, but slower. Tap at the wrong moment and you bowl the wrong ball!</small></div>
           <div><b>③ SPEED</b>
             <div class="hMeter"><div class="z"></div><div class="n"></div></div>
             <small><span class="tc">Tap</span><span class="kb">SPACE</span> to bowl. Further right = faster and harder to hit. <b style="color:#e8323c">Red = NO-BALL</b> (+1 run and a free hit).</small></div>
