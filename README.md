@@ -36,3 +36,6 @@ All players are fictional.
 - Celebrations: fifty / hundred (bat raised), 3-fer and 5-for (fist pump), hat-trick (team), and reverse praise for a bowler who goes for 50+ (**RUN ATM 🏧**).
 - Quick Smash has a **1-over powerplay**; matches keep 2.
 - **Hall of Fame / Shame:** career badges (bronze/silver/gold) on this device, plus global boards. Run `supabase_v2.sql` once to enable the global hall, keep only the top 10 scores, and block rude names in the database.
+
+## Deploying
+Run `python3 tools/bump.py` before each commit. It stamps file links with a version so players get the new files instead of cached old ones.
