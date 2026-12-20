@@ -43,7 +43,7 @@
 <div id="lenTag"></div>
 <div id="ringT"></div><div id="ringS"></div>
 <div id="tbar"><div id="tzones"><div id="tsweet"><span>SWEET SPOT</span></div></div><div id="tmark"></div></div>
-<button id="quit" class="hide" aria-label="Quit match">✕</button>
+<button id="quit" class="hide" aria-label="Pause">⏸</button>
 
 <div id="bowlbar" class="hide">
   <div id="meter" class="hide"><div class="zone"></div><div id="needle"></div></div>
@@ -51,6 +51,22 @@
   <div id="dock"><button id="sideBtn" class="dbtn"></button></div>
   <div class="bh" id="bh"></div>
 </div>
+
+<!-- PAUSE / TIMEOUT (not an .overlay: it sits on top of everything) -->
+<div id="pauseScr" class="hide">
+  <div class="card">
+    <div class="title comic" id="pzTitle" style="font-size:56px">PAUSED</div>
+    <div class="sub" id="pzSub"></div>
+    <div class="comic" id="pzClock"></div>
+    <button class="btn" id="pzResume">RESUME</button>
+    <button class="btn blue" id="pzTimeout">⏱ CALL TIMEOUT</button>
+    <div><button class="btn alt" id="pzGuide">Batting guide</button><button class="btn alt" id="pzSound">Sound</button></div>
+    <button class="btn pink" id="pzQuit">QUIT MATCH</button>
+    <button class="btn alt" id="pzClose">CLOSE</button>
+  </div>
+</div>
+<!-- SCENE TRANSITION -->
+<div id="transScr"><div class="comic tlogo">SIXES!</div><div class="tball"></div><div class="comic" id="transLine"></div></div>
 
 <!-- MENU -->
 <div class="overlay" id="loadScr">
@@ -71,17 +87,31 @@
       <button class="btn" data-mode="smash">QUICK SMASH<small>bat 6 overs · leaderboard</small></button>
       <button class="btn blue" data-mode="bot">VS BOT<small>full match · toss · chase</small></button>
       <button class="btn pink" data-mode="room">CUSTOM ROOM<small>1v1 with a mate · room code</small></button>
-      <button class="btn alt" id="openSquad">MY SQUAD</button>
+      <button class="btn alt" id="openSquad">MY SQUAD</button><button class="btn alt" id="openHall">🏆 HALL OF FAME / SHAME</button>
     </div>
     <button class="btn alt" id="assistMenu">Batting guide: ON</button><button class="btn alt" id="gfxBtn">Graphics: AUTO</button>
     <div class="oversSel">Overs: <span data-ov="2">2</span><span data-ov="3">3</span><span data-ov="6" class="on">6</span></div>
     <div class="record" id="record"></div>
     <div class="how">
       <b>Batting:</b> hold & drag toward where you want it (down = straight back past the bowler). <b>Short drag</b> = ground, <b>long drag</b> = LOFT. <b>Let go</b> to swing. Tap = block.<br>
-      <b>Bowling:</b> pick a delivery, drag the target on the pitch, let go.<br>
-      Powerplay (overs 1–2): max 2 fielders outside the ring. Bowlers max 2 overs. Batters retire at 31.
+      <b>Bowling:</b> drag the target (length picks the ball), tap the movement arrow, tap the speed meter.<br>
+      Powerplay: 1 over in Quick Smash, 2 overs in matches · max 2 fielders outside the ring. Bowlers max 2 overs. Batters retire at 31.<br>
+      <b>⏸ / Esc</b> pauses. In rooms each side gets one 60-second ⏱ timeout per match.
     </div>
     <div class="lb" id="lbMenu"></div>
+  </div>
+</div>
+
+<!-- HALL OF FAME / SHAME -->
+<div class="overlay" id="hallScr">
+  <div class="card wide">
+    <div class="title comic" id="hallTitle" style="font-size:46px">HALL OF FAME</div>
+    <div id="hallTabs"><span data-t="fame" class="on">🏆 FAME</span><span data-t="shame">🤡 SHAME</span></div>
+    <div class="sub">Your badges (career, this device)</div>
+    <div id="hallBadges"></div>
+    <div class="sub" style="margin-top:12px">Global legends</div>
+    <div id="hallGlobal"></div>
+    <button class="btn alt" id="hallBack">BACK</button>
   </div>
 </div>
 

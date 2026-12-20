@@ -188,6 +188,23 @@ export class Player {
         for (const k of [-1, 1]) { A[k].upper.rotation.set(0, 0, (2.7 + Math.sin(t * 9) * 0.2) * k); A[k].fore.rotation.x = -0.2; L[k].thigh.rotation.x = -b * 0.3; L[k].shin.rotation.x = b * 0.6; }
         break;
       }
+      case 'raisebat': { // milestone: bat raised high to the dressing room, other arm waving; e=1 adds jumps (hundred)
+        const j = e > 0.5 ? Math.max(0, Math.sin(t * 7)) * 0.3 : 0;
+        this.g.position.y = j; this.spine.rotation.x = -0.12; this.neck.rotation.x = -0.35;
+        A[1].upper.rotation.set(-0.25, 0, 2.75 + Math.sin(t * 3) * 0.08); A[1].fore.rotation.x = -0.15;
+        A[-1].upper.rotation.set(0, 0, -(2.3 + Math.sin(t * 8) * 0.35)); A[-1].fore.rotation.x = -0.5;
+        L[1].thigh.rotation.x = -j * 0.6; L[1].shin.rotation.x = j * 1.2;
+        this.raised = true;
+        break;
+      }
+      case 'fist': { // bowler's fist pump / ball held up to the crowd
+        const b = Math.max(0, Math.sin(t * 9));
+        this.g.position.y = b * 0.12; this.spine.rotation.x = -0.18; this.neck.rotation.x = -0.3;
+        A[1].upper.rotation.set(-0.3, 0, 2.5 + b * 0.4); A[1].fore.rotation.x = -0.9 + b * 0.6;
+        A[-1].upper.rotation.set(-0.6, 0, -0.5); A[-1].fore.rotation.x = -1.6;
+        L[-1].thigh.rotation.x = -0.35; L[-1].shin.rotation.x = 0.5;
+        break;
+      }
       case 'sad':
         this.spine.rotation.x = 0.4; this.neck.rotation.x = 0.4;
         for (const k of [-1, 1]) { A[k].upper.rotation.set(-2.3, 0, 0.55 * k); A[k].fore.rotation.x = -2.1; }
@@ -209,7 +226,17 @@ export class Player {
         this.neck.rotation.y = Math.sin(t * 0.7) * 0.25;
         for (const k of [-1, 1]) { A[k].upper.rotation.z = (0.14 + Math.sin(t * 1.6) * 0.02) * k; L[k].thigh.rotation.z = 0.05 * k; }
     }
-    if (this.bat) this.bat.visible = false;
+    if (this.bat) {
+      this.bat.visible = !!this.raised;
+      if (this.raised) {   // put the bat in the right hand, blade up
+        this.g.updateWorldMatrix(true, true);
+        const hand = this.g.worldToLocal(this.arm[1].fore.localToWorld(v3(0, -FORE, 0)));
+        const elbow = this.g.worldToLocal(this.arm[1].fore.localToWorld(v3(0, 0, 0)));
+        this.bat.position.copy(hand);
+        this.bat.quaternion.setFromUnitVectors(v3(0, -1, 0), hand.clone().sub(elbow).normalize());
+      }
+    }
+    this.raised = false;
   }
   // ---------- batting (IK) ----------
   // phase: 'stance' | 'back' | 'swing' ; e 0..1 ; theta shot angle (world, + = off side for RHB) ; loft 0..1

@@ -272,6 +272,10 @@ function camTargets(view, t) {
       if (view.batZoom) { tmpL.copy(V(0, 7.5, 0.6)); return portrait ? 17 : 11; }   // TV zooms in as the bowler delivers
       tmpL.copy(V(0, 5.5, 0.4)); return portrait ? 25 : 16;
     case 'bowl': tmpP.copy(V(0.1, -36, 11)); tmpL.copy(V(0, 3.5, 0.3)); return portrait ? 28 : 18;
+    case 'hero': { // close-up on a celebrating player (view.hero = {x, y}), slow drift
+      const h = view.hero, sw = Math.sin(t * 0.5) * 1.6;
+      tmpP.copy(V(h.x + 1.2 + sw, h.y - 7.5, 2.4)); tmpL.copy(V(h.x, h.y, 1.75)); return portrait ? 44 : 30;
+    }
     case 'field': tmpP.copy(V(0, -62, 52)); tmpL.copy(V(0, 4, 0)); return portrait ? 62 : 44;
     case 'chase': {
       const b = view.chase.ball, d = view.chase.dir, far = Math.hypot(b.x - BAT.x, b.y - BAT.y);

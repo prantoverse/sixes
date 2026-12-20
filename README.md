@@ -27,3 +27,11 @@ Plain ES modules + three.js from CDN, no build step. `js/sim.js` (physics + AI),
 3. Serve the folder statically (GitHub Pages works).
 
 All players are fictional.
+
+## Pause, timeouts & halls
+- **⏸ / Esc / P** pauses Quick Smash and vs Bot (the game greys out and fully stops). Switching tabs pauses too.
+- **Rooms:** ⏱ opens the match menu. Each side gets **one 60-second timeout per match** (not per innings). Both players freeze; only the caller can end it early.
+- The next ball waits until every banner and celebration has finished, so nobody bowls through a banner.
+- Celebrations: fifty / hundred (bat raised), 3-fer and 5-for (fist pump), hat-trick (team), and reverse praise for a bowler who goes for 50+ (**RUN ATM 🏧**).
+- Quick Smash has a **1-over powerplay**; matches keep 2.
+- **Hall of Fame / Shame:** career badges (bronze/silver/gold) on this device, plus global boards. Run `supabase_v2.sql` once to enable the global hall, keep only the top 10 scores, and block rude names in the database.

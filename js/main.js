@@ -62,6 +62,8 @@ function setState(s) { state = s; st = 0; stateT0 = now; }
 function gameNow() { return now + (performance.now() - lastReal) / 1000 * timeScale; }
 const localBats = () => M && batTeam().side === 'human';
 const localBowls = () => M && bowlTeam().side === 'human';
+const ppOv = () => M ? M.pp : PP_OVERS;                                   // quick smash: 1-over powerplay
+const fo = over => over < ppOv() ? 0 : Math.max(over, PP_OVERS);          // over as the field rules see it
 
 // ================= match setup =================
 function team(name, players, side, ci) { return { name, players, side, col: TEAM_COL[ci] }; }
@@ -73,10 +75,18 @@ function newInnings(bat, bowl, target) {
     hist: new Array(12).fill(1), homes: null, done: false
   };
 }
+const TRANS_LINES = ['Pitch-e jacchi… 🏏', 'Stump pute dewa hocche…', 'Helmet-er fita bandha hocche ⛑️', 'Crowd jaiga nicche 🏟️', 'Umpire coin khujche 🪙', 'Captain-er pep talk cholche 📣'];
 function startMatch(mode, teams, firstBat, overs) {
-  M = { mode, teams, overs, inn: [], cur: 0, stats: {}, result: null };
+  // scene transition: lets go of any text box / held keys from the lobby, then walks out
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  keys.clear(); tapKeys.clear(); kbPending = false;
+  hideAll(); $('transLine').textContent = pick(TRANS_LINES); $('transScr').classList.add('show');
+  setTimeout(() => { $('transScr').classList.remove('show'); realStartMatch(mode, teams, firstBat, overs); }, 1100);
+}
+function realStartMatch(mode, teams, firstBat, overs) {
+  M = { mode, teams, overs, inn: [], cur: 0, stats: {}, result: null, pp: mode === 'smash' ? 1 : PP_OVERS, to: [false, false] };
   M.inn.push(newInnings(firstBat, 1 - firstBat, null));
-  hideAll(); $('hud').classList.remove('hide'); $('quit').classList.remove('hide');
+  hideAll(); $('hud').classList.remove('hide'); $('quit').classList.remove('hide'); $('quit').textContent = mode === 'room' ? '⏱' : '⏸';
   fx_ = []; trail = []; trailA = 0;
   beginInnings();
 }
@@ -111,12 +121,12 @@ function startOver() {
 }
 function beginOver(homes) {
   const I = cur();
-  const keep = I.customField && I.homes && I.homes.filter(SIM.isOutside).length <= SIM.maxOutside(I.over);
-  I.homes = homes || (keep ? I.homes : SIM.makeField(I.over, I.hist));
+  const keep = I.customField && I.homes && I.homes.filter(SIM.isOutside).length <= SIM.maxOutside(fo(I.over));
+  I.homes = homes || (keep ? I.homes : SIM.makeField(fo(I.over), I.hist));
   placeFielders(I);
   setState('overstart');
   const last = I.over === M.overs - 1;
-  banner('OVER ' + (I.over + 1), I.over < PP_OVERS ? 'POWERPLAY · max 2 out' : last ? 'LAST OVER!' : I.over === PP_OVERS ? 'POWERPLAY DONE · field spreads' : bowlerP().name, I.over < PP_OVERS ? '#ff3d6e' : '#111', 1800);
+  banner('OVER ' + (I.over + 1), I.over < ppOv() ? 'POWERPLAY · max 2 out' : last ? 'LAST OVER!' : I.over === ppOv() ? 'POWERPLAY DONE · field spreads' : bowlerP().name, I.over < ppOv() ? '#ff3d6e' : '#111', 1800);
   updateHUD();
 }
 function placeFielders(I) {
@@ -261,7 +271,7 @@ function doLaunch(tier, dt, aim) {
 }
 function startHit(h, big) {
   HIT = h; HIT.big = big || h.kind === 'six';
-  if (h.tier === 'perfect') cur().perfects++;
+  if (h.tier === 'perfect') { cur().perfects++; career(batTeam(), 'perfects'); }
   sfx(h.kind === 'six' || h.tier === 'perfect' ? 'big' : 'bat');
   if (h.tier === 'perfect') { comic(pop(['PERFECT!'], ['EKDOM PERFECT!', 'KHAAAS!']), '#ffe14a', 30, false, '58%'); timeScale = h.kind === 'six' ? 0.35 : 1; }
   trail = []; trailA = 1; hitFlags = {};
@@ -276,7 +286,7 @@ cv.addEventListener('pointerdown', e => {
   if (!M) return;
   if (localBats() && (state === 'await_bowl' || state === 'runup' || state === 'delivery' || state === 'overstart') && !swung) {
     ptr = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, mode: 'bat' };
-  } else if (localBowls() && state === 'await_bowl') {
+  } else if (localBowls() && state === 'await_bowl' && (meterOn || !fxBusy())) {
     if (meterOn) { bowlTap(); return; }
     ptr = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, mode: 'bowl' };
     bowlTarget = clampTarget(screenToGround(e.clientX, e.clientY));
@@ -306,8 +316,11 @@ function aimFromKeys(shift, ks = keys) {
   // no modifier keys: UP means go aerial (alone = straight, with ←/→ = over cover / midwicket)
   return { theta: clamp(theta, -150 * DEG, 150 * DEG), loft: u ? 0.9 : 0, defend: false };
 }
+const typing = e => { const t = e.target; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
+addEventListener('keydown', e => { if (typing(e)) e.stopImmediatePropagation(); }, true);   // name / code boxes keep W A S D, space, G, F…
+addEventListener('keyup', e => { if (typing(e)) e.stopImmediatePropagation(); }, true);
 addEventListener('keydown', e => {
-  if (!M || e.repeat) return;
+  if (!M || e.repeat || frozen) return;
   const k = KEYMAP[e.code];
   if (k || e.code === 'Space') e.preventDefault();
   if (k) { keys.add(k); if (kbPending) tapKeys.add(k); }
@@ -317,7 +330,7 @@ addEventListener('keydown', e => {
     setTimeout(() => { kbPending = false; if (state === 'delivery' && !swung) humanSwing(aimFromKeys(false, tapKeys), tAt); }, 45);
     return;
   }
-  if (localBowls() && state === 'await_bowl') {
+  if (localBowls() && state === 'await_bowl' && (meterOn || !fxBusy())) {
     if (e.code === 'Space') { if (meterOn) bowlTap(); else startMove(); }
     if (e.code === 'KeyR') { bowlAround = !bowlAround; showBowlUI(); }
   }
@@ -338,7 +351,7 @@ function applyBall(o) {
   const I = cur(), bt = batTeam(), bw = bowlTeam();
   const sb = I.b[I.striker], spl = bt.players[I.striker], bpl = bw.players[I.curBowler];
   const fig = I.fig[I.curBowler] || (I.fig[I.curBowler] = { balls: 0, runs: 0, wkts: 0, dots: 0 });
-  const legal = !o.extra, ex = o.extra ? 1 : 0, runsBefore = I.runs, batBefore = sb.runs;
+  const legal = !o.extra, ex = o.extra ? 1 : 0, runsBefore = I.runs, batBefore = sb.runs, figBefore = { runs: fig.runs, wkts: fig.wkts };
   I.runs += o.runs + ex; I.extras = (I.extras || 0) + ex; sb.runs += o.runs;
   if (o.extra !== 'wd') sb.balls++;
   if (legal) { I.balls++; fig.balls++; }
@@ -351,7 +364,17 @@ function applyBall(o) {
   if (o.runs === 4) { I.fours++; sb.fours++; ms.fours++; }
   if (o.fielder) mstat(o.fielder).fielded++;
   streaks(I, fig, o);
+  sb.p = spl;
   milestones(I, runsBefore, batBefore, sb, spl.name);
+  bowlerMilestones(fig, figBefore, bpl, o);
+  // career totals for the human side (Hall of Fame / Shame)
+  if (bt.side === 'human') { career(bt, 'runs', o.runs); if (o.runs === 6) career(bt, 'sixes'); }
+  if (bw.side === 'human') { if (o.extra) career(bw, 'extras'); if (o.runs === 6) career(bw, 'sixesConceded'); if (o.out) career(bw, 'wkts'); }
+  if (o.out && sb.runs === 0) {
+    const golden = sb.balls <= 1;
+    banner(golden ? 'GOLDEN DUCK! 🦆✨' : 'DUCK! 🦆', spl.name.split(' ').pop() + ' · ' + pick(DUCK_LINES), '#6b7280');
+    career(bt, golden ? 'goldenDucks' : 'ducks');
+  }
   I.overBalls.push(o.out ? 'W' : o.extra ? (o.extra === 'wd' ? 'Wd' : 'Nb' + (o.runs ? o.runs : '')) : String(o.runs));
   if (o.out) {
     I.wkts++; sb.out = true; fig.wkts++; mb.wkts++;
@@ -461,13 +484,15 @@ function update(dt) {
   switch (state) {
     case 'overstart':
       walkHome(dt, 12);
-      if (st > 2.0) { setState('await_bowl'); }
+      if (st > 2.0 && !fxBusy()) { setState('await_bowl'); }
       break;
     case 'await_bowl': {
       walkHome(dt, 10);
       const side = bowlTeam().side;
       if (st > 1.2 && Math.random() < 0.004) heckle('idle', 1);
-      if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'SHORT FLICK = GROUND · LONGER DRAG = LOFT · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
+      if (fxBusy()) hint('');
+      else if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'SHORT FLICK = GROUND · LONGER DRAG = LOFT · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
+      if (fxBusy()) { if (side === 'human' && !$('bowlbar').classList.contains('hide') && !meterOn) $('bowlbar').classList.add('hide'); break; }   // nobody bowls during a banner
       if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
       else if (side === 'remote' && remoteBowl) { const m = remoteBowl; remoteBowl = null; applyRemoteBowl(m); }
@@ -487,10 +512,10 @@ function update(dt) {
     case 'hit': hitUpdate(dt); break;
     case 'result':
       walkHome(dt, 4);
-      if (st > 1.3) afterResult();
+      if ((st > 1.3 && !fxBusy()) || st > 25) afterResult();
       break;
     case 'break':
-      if (st > 2.6) beginInnings();
+      if (st > 2.6 && !fxBusy()) beginInnings();
       break;
   }
 }
@@ -614,7 +639,7 @@ function applyRemoteBowl(m) {
   if (I.curBowler !== m.bowler || fielders.length < 6 || JSON.stringify(I.homes) !== JSON.stringify(m.homes)) {
     const newOver = I.curBowler !== m.bowler;
     I.curBowler = m.bowler; I.homes = m.homes; placeFielders(I); updateHUD();
-    if (newOver) banner('OVER ' + (I.over + 1), bowlerP().name + (I.over < PP_OVERS ? ' · POWERPLAY' : ''), I.over < PP_OVERS ? '#ff3d6e' : '#111');
+    if (newOver) banner('OVER ' + (I.over + 1), bowlerP().name + (I.over < ppOv() ? ' · POWERPLAY' : ''), I.over < ppOv() ? '#ff3d6e' : '#111');
   }
   hint('');
   startDelivery(m.D);
@@ -647,13 +672,19 @@ function buildView(dt) {
   else if (ptr && ptr.mode === 'bat') e = 1;
   if (running) pose = 'run';
   if (HIT && HIT.kind === 'six' && (state === 'hit' && st > 0.6 || state === 'result')) pose = 'cheer';
-  if (now < celebrateUntil && (state === 'result' || state === 'await_bowl' || state === 'overstart' || state === 'picking')) pose = 'cheer';
   if (HIT && HIT.kind === 'caught' && state === 'result') pose = 'sad';
   if (stumpsHit && state === 'result') pose = 'sad';
   const sY = prog > 0 ? runY(BAT.y, -10.3) : BAT.y, nY = prog > 0 ? runY(-10.3, BAT.y) : -10.3;
   v.bat.push({ x: prog > 0 ? 0.9 : BAT.x, y: sY + (prog > 0 ? 0 : SIM.STANCE_Y), pose, e, theta: swingAim.theta, loft: swingAim.loft, block: swingAim.block, left: striker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? 0 : Math.PI) : null });
   const nsx = -runSide() * 1.1;
   v.bat.push({ x: running ? -0.9 : nsx, y: nY, pose: running ? 'run' : 'idle', left: nonStriker().bat === 'L', face: running ? (Math.floor(prog) % 2 ? Math.PI : 0) : 0.4 });
+  if (celebrating()) {
+    let hero = null;
+    if (celeb.who === 'bat') { const k = celeb.p === nonStriker() ? 1 : 0; Object.assign(v.bat[k], { pose: celeb.pose, e: celeb.e, face: Math.PI }); hero = v.bat[k]; }
+    else if (celeb.who === 'bowl' && v.field[5]) { Object.assign(v.field[5], { pose: celeb.pose, e: celeb.e, face: Math.PI }); hero = v.field[5]; }
+    else if (celeb.who === 'team') { v.field.forEach(f => { f.pose = 'cheer'; }); if (v.field[5]) { Object.assign(v.field[5], { pose: 'fist', face: Math.PI }); hero = v.field[5]; } }
+    if (hero) v.hero = { x: hero.x, y: hero.y };
+  }
   // ball
   if (state === 'delivery' && D) v.ball = SIM.ballAt(D, st);
   else if ((state === 'hit' || state === 'result') && HIT) { v.ball = SIM.hitBallPos(HIT, state === 'hit' ? st : HIT.end, fielders); if (HIT.kind === 'six' && state === 'result') v.ball = null; }
@@ -676,7 +707,8 @@ function buildView(dt) {
   }
   if (!v.guide && localBowls() && D && state === 'delivery' && st < D.t1 + 0.25) v.guide = { pts: [], bounce: { x: D.bx, y: D.by } };   // bowler sees where it pitched
   // camera
-  if (state === 'overstart' || state === 'break') v.cam = 'field';
+  if (celebrating() && v.hero) v.cam = 'hero';
+  else if (state === 'overstart' || state === 'break') v.cam = 'field';
   else if ((state === 'hit' || state === 'result') && HIT) {
     v.cam = 'chase';
     const b = v.ball || SIM.hitBallPos(HIT, HIT.end, fielders), d = { x: HIT.v0.x, y: HIT.v0.y }, n = Math.hypot(d.x, d.y) || 1;
@@ -691,6 +723,8 @@ function frame(tReal) {
   const rawDt = Math.max(0, (tReal - lastReal) / 1000);
   const rdt = Math.min(0.05, rawDt); lastReal = tReal;
   if (bench) benchTick(rawDt);
+  if (frozen) { frozenTick(); requestAnimationFrame(frame); return; }
+  pumpBanners();
   const dt = rdt * timeScale; now += dt;
   if (M && state !== 'end') update(dt);
   if (trailA > 0 && trailA < 1) trailA = Math.max(0, trailA - rdt * 0.6);
@@ -726,10 +760,12 @@ const SLEDGE = {
 };
 const sledge = k => Math.random() < 0.85 ? pick(SLEDGE[k]) : '';
 // ---------- FX queue: event pop-ups show instantly; banners queue behind them instead of stacking ----------
-let fxFreeAt = 0;
+let bannerQ = [], bannerUntil = 0, comicUntil = 0;
 const nowMs = () => performance.now();
+// true while a pop-up, banner or celebration is on screen or waiting: nobody bowls until it's clear
+const fxBusy = () => bannerQ.length > 0 || nowMs() < bannerUntil || nowMs() < comicUntil || now < celebrateUntil;
 function comic(text, color, size, burst, top, small, sub) {
-  if (burst || sub) fxFreeAt = Math.max(fxFreeAt, nowMs() + (sub ? 2200 : 1300));
+  if (burst || sub) comicUntil = Math.max(comicUntil, nowMs() + (sub ? 2200 : 1300));
   const el = document.createElement('div'); el.className = 'fx' + (small ? ' small' : '') + (sub ? ' withsub' : '');
   const sz = Math.min(size, innerWidth * 0.16 * size / 60);
   el.style.top = top || '38%';
@@ -766,14 +802,18 @@ const BAT_MS = {
   50: ['FIFTY!', ['Hafsenchuri! Bat tulo, helmet khulo 🎩', 'Fifty! Ammu TV-r shamne kandche 🥹', 'Ei to amader chele! 💪']],
   100: ['CENTURY!!!', ['SHOTOK! Ei innings-er golpo nati-natni shunbe 👴', 'Century! Biye-r proposal ashte shuru korbe 💍']]
 };
-let celebrateUntil = 0;
+let celebrateUntil = 0, celeb = null;
+// a short celebration (3–5 s): the next ball waits for it
+function celebrate(who, pose, secs, e = 0, p = null) { const from = now + 1.1; celeb = { who, pose, secs, e, p, from, until: from + secs }; celebrateUntil = Math.max(celebrateUntil, celeb.until); }
+const celebrating = () => !!celeb && now >= celeb.from && now < celeb.until;
 function milestones(I, before, batBefore, batter, name) {
   for (const m of [50, 100, 150, 200]) if (before < m && I.runs >= m) {
     const [t, subs] = TEAM_MS[m]; banner(t, pick(subs), '#1fbf5f'); crowdCheer(0.8); burstConfetti(0, 0, 3, 160, 9);
   }
   for (const m of [50, 100]) if (batBefore < m && batter.runs >= m) {
     const [t, subs] = BAT_MS[m]; banner(t + ' · ' + name.split(' ').pop().toUpperCase(), pick(subs), '#d4a017');
-    crowdCheer(1); burstConfetti(BAT.x, BAT.y, 2, 260, 8); celebrateUntil = now + 3.5; sfx('crowd');
+    crowdCheer(1); burstConfetti(BAT.x, BAT.y, 2, 260, 8); celebrate('bat', 'raisebat', m === 100 ? 4.5 : 3.2, m === 100 ? 1 : 0, batter.p); sfx('crowd');
+    career(batTeam(), m === 50 ? 'fifties' : 'hundreds');
     ticker(name + ' brings up ' + (m === 50 ? 'a fifty' : 'a HUNDRED') + '! Bat raised to the dressing room.');
   }
 }
@@ -795,7 +835,8 @@ function streaks(I, fig, o) {
   }
   if (nw >= 2) {
     const [t, subs] = WK_STREAK[Math.min(nw, 5)];
-    banner(t, pick(subs), nw >= 3 ? '#e8323c' : '#2f6bff'); if (nw >= 3) { crowdCheer(1); burstConfetti(0, 0, 3, 220, 10); }
+    banner(t, pick(subs), nw >= 3 ? '#e8323c' : '#2f6bff'); if (nw >= 3) { crowdCheer(1); burstConfetti(0, 0, 3, 220, 10); celebrate('team', 'cheer', 3.5); }
+    if (nw === 3) career(bowlTeam(), 'hattricks');
   }
 }
 // ttl: drop the banner if it would have to wait longer than this (e.g. 'OVER 3' once the next ball is under way)
@@ -819,16 +860,40 @@ function heckle(kind, chance = 0.7) {
   el.innerHTML = '<span class="face">' + pick(FANS) + '</span>' + pick(HECKLE[kind]);
   $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2600);
 }
-function banner(a, s, col, ttl = 6000) {
-  const t = nowMs(), start = Math.max(t, fxFreeAt);
-  if (start - t > ttl) return;
-  fxFreeAt = start + 2500;
-  setTimeout(() => {
+// banners: one at a time, each shown in full (up to ~4 can queue after a big ball)
+function banner(a, s, col, ttl = 15000) { bannerQ.push({ a, s, col, ttl, at: nowMs() }); pumpBanners(); }
+function pumpBanners() {
+  const t = nowMs();
+  if (frozen || t < bannerUntil || t < comicUntil) return;
+  while (bannerQ.length) {
+    const b = bannerQ.shift();
+    if (t - b.at > b.ttl) continue;
+    bannerUntil = t + 2500;
     const el = document.createElement('div'); el.className = 'banner';
-    el.style.background = col || '#111';
-    el.innerHTML = '<div class="a">' + a + '</div>' + (s ? '<div class="s">' + s + '</div>' : '');
+    el.style.background = b.col || '#111';
+    el.innerHTML = '<div class="a">' + b.a + '</div>' + (b.s ? '<div class="s">' + b.s + '</div>' : '');
     $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2300);
-  }, start - t);
+    break;
+  }
+}
+// ---------- bowler milestones: 3-fer, 5-fer, and the reverse praise for 50+ conceded ----------
+const DUCK_LINES = ['Haash-er dim niye bari jao 🥚', 'Quack quack! Pavilion oi dike 🦆', 'Khata khulte parlo na mama', 'Scoreboard-e ekta boro shunno ⭕'];
+const RUN_ATM = [
+  ['RUN ATM 🏧', ['Shubho fifty, bowler bhai! Batter-ra dhonnobad janacche 🙏', 'Ei bowler ke Bangladesh Bank-e chakri dao 🏦', 'Batting team-er MVP: the bowler 🏆', 'PIN lagbe na, run free 💸', 'Charity award goes to… eii bowler 🎗️']],
+];
+function bowlerMilestones(fig, before, bpl, o) {
+  const name = bpl.name.split(' ').pop().toUpperCase();
+  if (before.wkts < 3 && fig.wkts >= 3 && fig.wkts < 5) { banner('3-FER · ' + name, pick(['Teen-ta tule nilo! 🎯', 'Bowler-er din aaj 😎', 'Batter-der ghum haram']), '#2f6bff'); celebrate('bowl', 'fist', 3, 0, bpl); }
+  if (before.wkts < 5 && fig.wkts >= 5) {
+    banner('FIVE-FOR!!! · ' + name, pick(['Panch-e panch! Ball ta tulo, crowd-ke dekhao 🖐️', 'Puro team ekai shesh korlo 🔥', 'Honours board-e naam likho ✍️']), '#e8323c');
+    celebrate('bowl', 'fist', 4.5, 0, bpl); crowdCheer(1); burstConfetti(0, -10, 3, 240, 10); career(bowlTeam(), 'fifers');
+  }
+  if (before.runs < 50 && fig.runs >= 50) {
+    const [t, subs] = RUN_ATM[0];
+    banner(t + ' · ' + name, pick(subs), '#8a5cf6'); celebrate('bowl', 'sad', 2.6, 0, bpl);
+    setTimeout(() => heckle('extra', 1), 900); career(bowlTeam(), 'runATM');
+    ticker(bpl.name + ' has gone for 50! ' + pick(['Ki daan-khoyrat!', 'The batters send a thank-you card.', 'Generous to a fault.']));
+  }
 }
 let timingTO = 0;
 function showTiming(tierN, dt) {
@@ -850,7 +915,7 @@ function updateHUD() {
   $('overs').textContent = Math.floor(I.balls / BPO) + '.' + (I.balls % BPO) + ' (' + M.overs + ')';
   const n = needInfo();
   $('need').textContent = n && n.runs > 0 ? 'NEED ' + n.runs + ' OFF ' + n.balls : 'RUN RATE ' + (I.balls ? (I.runs / (I.balls / 6)).toFixed(2) : '0.00');
-  $('pp').style.display = I.over < PP_OVERS && !I.done ? 'inline-block' : 'none';
+  $('pp').style.display = I.over < ppOv() && !I.done ? 'inline-block' : 'none';
   $('fh').style.display = I.freeHit && !I.done ? 'inline-block' : 'none';
   const bc = hexCol(bt.col[0]), wc = hexCol(bw.col[0]);
   const batCell = (i, on) => { const p = bt.players[i], b = I.b[i]; return '<div class="av" style="background:' + bc + '">' + initials(p.name) + '</div><span class="nm">' + short(p.name) + '</span>' + (p.bat === 'L' ? '<span class="tag">LHB</span>' : '') + '<span class="fig">' + b.runs + ' <small>(' + b.balls + ')</small></span>'; };
@@ -1033,10 +1098,19 @@ function startMode(mode, sq) {
   }
   if (mode === 'room') { show('roomScr'); $('pname').value = profile.name || ''; $('roomStatus').textContent = ''; $('roomCode').textContent = ''; $('shareRoom').style.display = 'none'; }
 }
-$('quit').onclick = e => { e.stopPropagation(); if (confirm('Quit this match?')) toMenu(); };
+$('quit').onclick = e => { e.stopPropagation(); if (!M || state === 'end') return; if (M.mode === 'room') openPz('menu'); else freeze('pause'); };
+addEventListener('keydown', e => {
+  if (typing(e) || !M || state === 'end' || e.repeat) return;
+  if (e.code !== 'Escape' && e.code !== 'KeyP') return;
+  if (frozen && frozen.kind === 'pause') unfreeze();
+  else if (!frozen && M.mode !== 'room') freeze('pause');
+  else if (!frozen && M.mode === 'room') openPz($('pauseScr').classList.contains('hide') ? 'menu' : null);
+});
 function toMenu() {
   if (room) { try { room.send('bye', {}); } catch (e) {} room.leave(); room = null; }
+  if (frozen) unfreeze(true); closePz();
   M = null; state = 'menu'; HIT = null; D = null; fielders = []; trail = []; stumpsHit = null; timeScale = 1;
+  bannerQ = []; celeb = null; celebrateUntil = 0;
   $('hud').classList.add('hide'); $('quit').classList.add('hide'); hint(''); ticker('');
   setTeams(0x2f6bff, 0xffe14a, 0x1fbf5f, 0xe8323c);
   show('menu'); refreshMenu(); renderLB('lbMenu');
@@ -1058,6 +1132,12 @@ function endMatch() {
     if (M.mode === 'bot') { if (winner < 0) profile.record.t++; else if (winner === human) profile.record.w++; else profile.record.l++; }
     if (winner === human) { crowdCheer(1); burstConfetti(0, 0, 3, 300, 12); }
   }
+  // career: matches, wins, losses; new badges
+  const badgesBefore = badgeTiers();
+  career(M.teams[human], 'matches');
+  if (M.mode !== 'smash') { const w = M.inn[1].runs >= M.inn[1].target ? M.inn[1].bat : M.inn[1].runs === M.inn[1].target - 1 ? -1 : M.inn[1].bowl; if (w === human) career(M.teams[human], 'wins'); else if (w >= 0) career(M.teams[human], 'losses'); }
+  const newBadges = badgeTiers().filter((b, i) => b.tier > badgesBefore[i].tier);
+  HALL.post();
   // progression for my players
   const ups = progress(profile, M.stats);
   const H = M.inn.find(I => I.bat === human) || I0;
@@ -1066,7 +1146,8 @@ function endMatch() {
   $('endSub').textContent = sub;
   const sr = H.balls ? Math.round(H.runs / H.balls * 100) : 0;
   $('stats').innerHTML = [['SIXES', H.sixes], ['FOURS', H.fours], ['STRIKE RATE', sr], ['LONGEST', H.longest ? H.longest + 'm' : '-'], ['PERFECTS', H.perfects], ['OVERS', Math.floor(H.balls / 6) + '.' + H.balls % 6]].map(([k, v]) => '<div><b>' + v + '</b>' + k + '</div>').join('');
-  $('ups').innerHTML = ups.length ? ups.slice(0, 14).map(u => '<span>▲ ' + u.name.split(' ')[0] + ' ' + u.k + ' ' + u.v + '</span>').join('') : '<span style="background:#999">No stat gains this time. Keep grinding!</span>';
+  $('ups').innerHTML = newBadges.map(b => '<span class="badgeNew ' + (b.shame ? 'shame' : '') + '">' + b.icon + ' NEW BADGE: ' + b.name + ' · ' + TIER_NAME[b.tier] + '</span>').join('') +
+    (ups.length ? ups.slice(0, 14).map(u => '<span>▲ ' + u.name.split(' ')[0] + ' ' + u.k + ' ' + u.v + '</span>').join('') : '<span style="background:#999">No stat gains this time. Keep grinding!</span>');
   $('postBox').style.display = M.mode === 'smash' ? '' : 'none';
   $('name').value = profile.name || '';
   $('submit').disabled = false; $('submit').textContent = 'POST';
@@ -1167,6 +1248,8 @@ async function enterRoom(code, host) {
   room.on('start', d => { if (room.host || room.started) return; room.started = true; beginRoomMatch(d.hostBats, d.hostSquad, d.hostName, sq, me.name, d.overs); });
   room.on('bowl', d => { remoteBowl = d; });
   room.on('res', d => { remoteRes = d; });
+  room.on('timeout', () => remoteTimeout());
+  room.on('resume', () => { if (frozen && frozen.kind === 'timeout') unfreeze(); });
   room.on('left', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } else roomStatus('Opponent left.'); });
   room.on('bye', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } });
   hello();
@@ -1223,7 +1306,7 @@ function feScale(cv) { return cv.width / 2 / (SIM.R + 3); }
 function feToScreen(cv, o) { const s = feScale(cv); return [cv.width / 2 - o.x * s, cv.height / 2 - o.y * s]; }
 function feToWorld(cv, px, py) { const s = feScale(cv); return { x: (cv.width / 2 - px) / s, y: (cv.height / 2 - py) / s }; }
 function feRuleCheck(homes) {
-  const max = SIM.maxOutside(cur().over), out = homes.filter(SIM.isOutside).length;
+  const max = SIM.maxOutside(fo(cur().over)), out = homes.filter(SIM.isOutside).length;
   return { out, max, ok: out <= max };
 }
 function drawField() {
@@ -1239,7 +1322,7 @@ function drawField() {
   dot({ x: 0.9, y: -9 }, '#2f6bff', 6);
   const chk = feRuleCheck(fe.homes);
   fe.homes.forEach((o, i) => dot(o, SIM.isOutside(o) ? '#ffe14a' : '#6ee7ff', 11, SIM.posName({ x: o.x * fe.h, y: o.y })));
-  $('fieldInfo').textContent = 'Outside the ring: ' + chk.out + ' / ' + chk.max + (cur().over < PP_OVERS ? ' (powerplay)' : '') + (fe.readOnly ? '' : ' · drag to move');
+  $('fieldInfo').textContent = 'Outside the ring: ' + chk.out + ' / ' + chk.max + (cur().over < ppOv() ? ' (powerplay)' : '') + (fe.readOnly ? '' : ' · drag to move');
 }
 (function fieldInput() {
   const cv = $('fieldCv');
@@ -1260,13 +1343,13 @@ function drawField() {
   });
   const up = () => {
     if (!fe || fe.drag < 0) return;
-    if (!feRuleCheck(fe.homes).ok) { fe.homes[fe.drag] = fe.prev; $('fieldMsg').textContent = 'Powerplay rule: max ' + SIM.maxOutside(cur().over) + ' outside the ring'; }
+    if (!feRuleCheck(fe.homes).ok) { fe.homes[fe.drag] = fe.prev; $('fieldMsg').textContent = 'Powerplay rule: max ' + SIM.maxOutside(fo(cur().over)) + ' outside the ring'; }
     fe.drag = -1; drawField();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   document.querySelectorAll('.presets button').forEach(b => b.onclick = () => {
     if (!fe) return;
-    fe.homes = SIM.FIELD_PRESETS[b.dataset.p](cur().over).map(o => ({ ...o, x: o.x * fe.h }));
+    fe.homes = SIM.FIELD_PRESETS[b.dataset.p](fo(cur().over)).map(o => ({ ...o, x: o.x * fe.h }));
     $('fieldMsg').textContent = ''; drawField();
   });
   $('fieldDone').onclick = () => {
@@ -1277,7 +1360,7 @@ function drawField() {
     hideAll(true); applyHand(false); showBowlUI();
     ticker('Field set. ' + I.homes.filter(SIM.isOutside).length + ' out on the boundary.');
   };
-  addEventListener('keydown', e => { if (e.code === 'KeyF' && M && localBowls() && state === 'await_bowl' && !meterOn && !fe) openFieldEditor(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyF' && M && !frozen && localBowls() && state === 'await_bowl' && !meterOn && !fe) openFieldEditor(); });
 })();
 function beginRoomMatch(hostBats, hostSquad, hostName, guestSquad, guestName, overs) {
   const host = room.host;
@@ -1334,4 +1417,147 @@ refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
 // test hook
-window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+
+
+// ================= career, badges, Hall of Fame / Shame =================
+function career(t, k, n = 1) {
+  if (!t || t.side !== 'human' || !n) return;
+  const c = profile.career || (profile.career = {});
+  c[k] = (c[k] || 0) + n;
+}
+const TIER_NAME = ['', 'BRONZE', 'SILVER', 'GOLD'];
+const BADGES = [
+  { k: 'sixes', icon: '💥', name: 'Chhakka Machine', lv: [10, 100, 500], desc: 'sixes hit' },
+  { k: 'fifties', icon: '🏏', name: 'Half-Ton Hero', lv: [1, 10, 50], desc: 'fifties' },
+  { k: 'hundreds', icon: '👑', name: 'Shotok Shamrat', lv: [1, 5, 20], desc: 'hundreds' },
+  { k: 'wkts', icon: '🎯', name: 'Wicket Shikari', lv: [10, 50, 200], desc: 'wickets' },
+  { k: 'hattricks', icon: '🎩', name: 'Hat-trick Hero', lv: [1, 3, 10], desc: 'hat-tricks' },
+  { k: 'fifers', icon: '🖐️', name: 'Panch-Phoron', lv: [1, 3, 10], desc: 'five-wicket hauls' },
+  { k: 'perfects', icon: '⏱️', name: 'Timing Ustad', lv: [25, 200, 1000], desc: 'perfect shots' },
+  { k: 'wins', icon: '🏆', name: 'Match Winner', lv: [5, 25, 100], desc: 'wins' },
+  { k: 'ducks', icon: '🦆', name: 'Haash-er Dim', lv: [1, 10, 50], desc: 'ducks', shame: true },
+  { k: 'goldenDucks', icon: '🥚', name: 'Sonar Haash', lv: [1, 5, 20], desc: 'golden ducks', shame: true },
+  { k: 'runATM', icon: '🏧', name: 'Run ATM', lv: [1, 5, 20], desc: 'spells of 50+ conceded', shame: true },
+  { k: 'extras', icon: '🏪', name: 'Wide-er Dokan', lv: [10, 50, 200], desc: 'wides & no-balls', shame: true },
+  { k: 'sixesConceded', icon: '🎁', name: 'Chhakka Donor', lv: [10, 50, 200], desc: 'sixes conceded', shame: true },
+  { k: 'losses', icon: '🍽️', name: 'Harer Khaddo', lv: [5, 25, 100], desc: 'losses', shame: true }
+];
+function badgeTiers() {
+  const c = profile.career || {};
+  return BADGES.map(b => { const v = c[b.k] || 0; return { ...b, v, tier: b.lv.filter(x => v >= x).length }; });
+}
+const HALL = {
+  dev() { if (!profile.device) { profile.device = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16))); saveProfile(profile); } return profile.device; },
+  async post() {
+    const name = (profile.name || '').trim();
+    if (!LB.on || !name || !nameOk(name)) return;
+    try { await fetch(CFG.supabaseUrl + '/rest/v1/rpc/sixes_hall_post', { method: 'POST', headers: LB.h(), body: JSON.stringify({ p_device: this.dev(), p_name: name.slice(0, 16), s: profile.career || {} }) }); } catch (e) {}
+  },
+  async top(stat) {
+    const r = await fetch(CFG.supabaseUrl + '/rest/v1/rpc/sixes_hall_top', { method: 'POST', headers: LB.h(), body: JSON.stringify({ p_stat: stat, p_limit: 5 }) });
+    if (!r.ok) throw new Error('hall ' + r.status); return r.json();
+  }
+};
+const GLOBAL_FAME = [['sixes', 'Most sixes 💥'], ['hundreds', 'Most hundreds 👑'], ['fifties', 'Most fifties 🏏'], ['wkts', 'Most wickets 🎯'], ['hattricks', 'Hat-tricks 🎩']];
+const GLOBAL_SHAME = [['ducks', 'Most ducks 🦆'], ['golden_ducks', 'Golden ducks 🥚'], ['run_atm', 'Run ATM spells 🏧'], ['extras', 'Most extras 🏪'], ['sixes_conceded', 'Sixes donated 🎁']];
+let hallTab = 'fame';
+function openHall(tab) {
+  if (tab) hallTab = tab;
+  const shame = hallTab === 'shame';
+  document.querySelectorAll('#hallTabs span').forEach(x => x.classList.toggle('on', x.dataset.t === hallTab));
+  $('hallScr').classList.toggle('shameMode', shame);
+  $('hallTitle').textContent = shame ? 'HALL OF SHAME' : 'HALL OF FAME';
+  $('hallBadges').innerHTML = badgeTiers().filter(b => !!b.shame === shame).map(b => {
+    const next = b.lv[b.tier], prev = b.tier ? b.lv[b.tier - 1] : 0, pct = next ? clamp((b.v - prev) / (next - prev), 0, 1) * 100 : 100;
+    return '<div class="bdg t' + b.tier + '"><div class="ic">' + b.icon + '</div><div class="bn">' + b.name + '<small>' + (b.tier ? TIER_NAME[b.tier] : 'LOCKED') + ' · ' + b.v + ' ' + b.desc + '</small><div class="bp"><i style="width:' + pct + '%"></i></div><small>' + (next ? 'next: ' + next : 'maxed out!') + '</small></div></div>';
+  }).join('');
+  const boards = shame ? GLOBAL_SHAME : GLOBAL_FAME;
+  $('hallGlobal').innerHTML = LB.on ? boards.map(([k, t]) => '<div class="hb"><b>' + t + '</b><ol data-k="' + k + '"><li class="muted">…</li></ol></div>').join('') : '<div class="muted">Global hall needs Supabase.</div>';
+  show('hallScr');
+  if (LB.on) boards.forEach(async ([k]) => {
+    const ol = $('hallGlobal').querySelector('[data-k="' + k + '"]');
+    try { const rows = await HALL.top(k); ol.innerHTML = rows.length ? rows.map((r, i) => '<li><span>' + (i + 1) + '. ' + esc(showName(r.name)) + '</span><span>' + r.value + '</span></li>').join('') : '<li class="muted">Nobody yet. Be the first!</li>'; }
+    catch (e) { ol.innerHTML = '<li class="muted">Opening soon 🚧</li>'; }
+  });
+}
+$('openHall').onclick = () => openHall('fame');
+document.querySelectorAll('#hallTabs span').forEach(x => x.onclick = () => openHall(x.dataset.t));
+$('hallBack').onclick = () => { show('menu'); refreshMenu(); };
+
+// ================= pause (solo) & timeouts (rooms) =================
+// frozen: the whole game stops — no sim time, no render, sound suspended; canvas goes grey + blurred
+let frozen = null;
+const TIMEOUT_MS = 60000;
+const TO_LINES = ['Drinks break! Pani khao, plan koro 💧', 'Captain-er strategy meeting 🧠', 'Coach board-e arrow aakche ✍️', 'Bowler juta-r fita bandhche 👟', 'Batter glove bodlacche 🧤'];
+function freeze(kind, opts = {}) {
+  if (frozen) return;
+  frozen = { kind, t0: nowMs(), ...opts };
+  keys.clear(); tapKeys.clear();
+  document.body.classList.add('frozen');
+  try { AU.ctx && AU.ctx.suspend(); } catch (e) {}
+  openPz(kind);
+}
+function unfreeze(silent) {
+  if (!frozen) return;
+  const d = nowMs() - frozen.t0;
+  bannerUntil += d; comicUntil += d; bannerQ.forEach(b => b.at += d); lastHeckle += d;
+  frozen = null; lastReal = performance.now();
+  document.body.classList.remove('frozen');
+  try { AU.ctx && !AU.muted && AU.ctx.resume(); } catch (e) {}
+  closePz();
+  if (!silent && M) comic(pop(['PLAY!'], ['CHOLO!', 'KHELA HOBE!']), '#ffe14a', 40, true);
+}
+function frozenTick() {
+  if (frozen.kind !== 'timeout') return;
+  const left = Math.max(0, frozen.until - nowMs());
+  $('pzClock').textContent = '0:' + String(Math.ceil(left / 1000)).padStart(2, '0');
+  if (left <= 0) unfreeze();
+}
+const humanIdx = () => M ? M.teams.findIndex(t => t.side === 'human') : -1;
+function callTimeout() {
+  const ti = humanIdx();
+  if (!M || !room || ti < 0 || M.to[ti] || frozen) return;
+  M.to[ti] = true;
+  room.send('timeout', { t: Date.now() });
+  closePz(); freeze('timeout', { until: nowMs() + TIMEOUT_MS, mine: true, who: M.teams[ti].name });
+}
+function remoteTimeout() {
+  if (!M) return;
+  const ri = M.teams.findIndex(t => t.side === 'remote'); if (ri >= 0) M.to[ri] = true;
+  if (frozen) return;
+  closePz(); freeze('timeout', { until: nowMs() + TIMEOUT_MS, mine: false, who: ri >= 0 ? M.teams[ri].name : 'Opponent' });
+}
+let pzQuitArm = false;
+function openPz(kind) {
+  if (!kind) { closePz(); return; }
+  pzQuitArm = false; $('pzQuit').textContent = 'QUIT MATCH';
+  const P = $('pauseScr'); P.classList.remove('hide'); P.dataset.kind = kind;
+  const show_ = (id, on) => $(id).style.display = on ? '' : 'none';
+  if (kind === 'pause') {
+    $('pzTitle').textContent = 'PAUSED'; $('pzSub').textContent = pick(['Cha break ☕', 'Ektu jiriye nao 😮‍💨', 'Game thamano ase. Bhoy nai.']); $('pzClock').textContent = '';
+    show_('pzResume', true); $('pzResume').textContent = 'RESUME'; show_('pzTimeout', false); show_('pzGuide', true); show_('pzSound', true); show_('pzClose', false);
+  } else if (kind === 'timeout') {
+    $('pzTitle').textContent = 'TIMEOUT'; $('pzSub').textContent = frozen.who + ' called a timeout · ' + pick(TO_LINES);
+    show_('pzResume', !!frozen.mine); $('pzResume').textContent = 'BACK TO PLAY'; show_('pzTimeout', false); show_('pzGuide', true); show_('pzSound', true); show_('pzClose', false);
+  } else { // room match menu (game keeps running)
+    const used = M.to[humanIdx()];
+    $('pzTitle').textContent = 'MATCH MENU'; $('pzSub').textContent = used ? 'You have used your timeout for this match.' : 'One 60-second timeout per side, per match.'; $('pzClock').textContent = '';
+    show_('pzResume', false); show_('pzTimeout', true); $('pzTimeout').disabled = !!used; $('pzTimeout').textContent = used ? 'TIMEOUT USED' : '⏱ CALL TIMEOUT';
+    show_('pzGuide', true); show_('pzSound', true); show_('pzClose', true);
+  }
+  $('pzGuide').textContent = 'Batting guide: ' + (profile.assist !== false ? 'ON' : 'OFF');
+  $('pzSound').textContent = 'Sound: ' + (AU.muted ? 'OFF' : 'ON');
+}
+function closePz() { $('pauseScr').classList.add('hide'); }
+$('pzResume').onclick = () => {
+  if (!frozen) return;
+  if (frozen.kind === 'timeout') { if (!frozen.mine) return; if (room) room.send('resume', {}); }
+  unfreeze();
+};
+$('pzTimeout').onclick = callTimeout;
+$('pzClose').onclick = closePz;
+$('pzGuide').onclick = () => { setAssist(profile.assist === false); $('pzGuide').textContent = 'Batting guide: ' + (profile.assist !== false ? 'ON' : 'OFF'); };
+$('pzSound').onclick = () => { audioUnlock(); AU.muted = !AU.muted; $('mute').textContent = AU.muted ? '🔇' : '🔊'; $('pzSound').textContent = 'Sound: ' + (AU.muted ? 'OFF' : 'ON'); };
+$('pzQuit').onclick = () => { if (!pzQuitArm) { pzQuitArm = true; $('pzQuit').textContent = 'TAP AGAIN TO QUIT'; return; } toMenu(); };
+addEventListener('blur', () => { if (M && state !== 'end' && !frozen && M.mode !== 'room') freeze('pause'); });   // tab switch / alt-tab pauses solo games
