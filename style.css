@@ -233,7 +233,8 @@ body.frozen #hud,body.frozen #fxLayer,body.frozen #bowlbar,body.frozen #ticker,b
 #helpScr.show{display:flex}
 #helpScr .card{position:relative;display:flex;flex-direction:column;max-height:96vh}
 .hTop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.hTop .title{font-size:34px;margin:0}
+.hTop .title{font-size:32px;line-height:1.1;margin:0;transform:none;-webkit-text-stroke:2px #111;text-shadow:3px 3px 0 #ff3d6e}
+.hTop{margin-bottom:6px;padding-bottom:6px;border-bottom:3px dashed #111}
 #hDev{display:flex;gap:4px}
 #hDev span{font:800 12px Nunito,sans-serif;padding:3px 8px;border:2px solid #111;border-radius:8px;background:#fff;cursor:pointer}
 #hDev span.on{background:#ffe14a}
