@@ -227,3 +227,68 @@ body.frozen #hud,body.frozen #fxLayer,body.frozen #bowlbar,body.frozen #ticker,b
 .hb ol{list-style:none;margin:4px 0 0;padding:0;font-size:13px;font-weight:800}
 .hb li{display:flex;justify-content:space-between;padding:1px 0}
 .badgeNew{background:#ffe14a!important;color:#111!important}.badgeNew.shame{background:#c4b5fd!important}
+
+/* ---- how to play ---- */
+#helpScr{position:fixed;inset:0;z-index:13;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(8,14,10,.72)}
+#helpScr.show{display:flex}
+#helpScr .card{position:relative;display:flex;flex-direction:column;max-height:96vh}
+.hTop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hTop .title{font-size:34px;margin:0}
+#hDev{display:flex;gap:4px}
+#hDev span{font:800 12px Nunito,sans-serif;padding:3px 8px;border:2px solid #111;border-radius:8px;background:#fff;cursor:pointer}
+#hDev span.on{background:#ffe14a}
+#hPages{overflow:hidden auto;text-align:left;min-height:300px;touch-action:pan-y}
+.hp{display:none;animation:hin .2s ease-out}
+.hp.on{display:block}
+@keyframes hin{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+.hp h3{font-size:24px;margin:6px 0 4px;color:#ff3d6e;letter-spacing:1px}
+.hp p{font-size:14px;font-weight:600;line-height:1.45;margin:6px 0}
+.hModes{display:grid;gap:6px;margin:8px 0}
+.hModes div{background:#fff;border:3px solid #111;border-radius:10px;padding:6px 9px;font-size:13px;font-weight:600}
+.hModes b{display:block;font-family:Bangers,Impact,sans-serif;font-size:18px;letter-spacing:1px;font-weight:400}
+.hList{margin:6px 0;padding-left:18px;font-size:14px;font-weight:600;line-height:1.45}
+.hList li{margin:4px 0}
+.hRow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.hRow .hList{flex:1;min-width:200px}
+.hPitch{width:150px;flex:none}
+.hFinger{animation:hdrag 2.4s ease-in-out infinite}
+@keyframes hdrag{0%,15%{transform:translate(0,0)}55%,75%{transform:translate(0,52px)}76%,100%{transform:translate(0,0);opacity:.2}}
+/* timing bar demo */
+.hBar{position:relative;height:24px;margin:22px 4px 4px}
+.hZones{position:absolute;inset:0;border:3px solid #101a4a;border-radius:11px;background:linear-gradient(90deg,#e8323c 0 12%,#ff9f1c 12% 26%,#ffe14a 26% 38%,#7ed957 38% 44%,#1fe05a 44% 56%,#7ed957 56% 62%,#ffe14a 62% 74%,#ff9f1c 74% 88%,#e8323c 88%)}
+.hSweet{position:absolute;left:44%;width:12%;top:-3px;bottom:-3px;border:2px solid #fff;border-radius:6px;box-shadow:0 0 10px #1fe05a}
+.hSweet span{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:#111;white-space:nowrap}
+.hMark{position:absolute;top:-6px;bottom:-6px;width:5px;margin-left:-2px;background:#fff;border:2px solid #111;border-radius:3px;animation:hmark 2.6s linear infinite}
+@keyframes hmark{0%{left:2%}45%{left:50%}52%{left:50%}100%{left:98%}}
+.hLegend{display:flex;justify-content:space-between;font:800 12px Nunito,sans-serif;margin:2px 4px}
+/* keys */
+.hKeys{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:38px;margin:0 2px;font:900 18px Nunito,sans-serif;background:#fff;border:3px solid #111;border-radius:8px;box-shadow:0 3px 0 #111}
+kbd.big{background:#ffe14a}kbd.space{min-width:150px;font-size:13px}
+.hKeys small{font-weight:800;opacity:.6}
+/* bowling */
+.hSteps{display:grid;gap:8px}
+.hSteps>div{background:#fff;border:3px solid #111;border-radius:12px;padding:7px 9px}
+.hSteps>div>b{display:block;font-family:Bangers,Impact,sans-serif;font-size:19px;letter-spacing:1px;font-weight:400}
+.hSteps small{display:block;font-size:12.5px;font-weight:600;line-height:1.4;margin-top:3px}
+.hLen{display:flex;gap:2px;margin:4px 0}
+.hLen span{flex:1;text-align:center;color:#fff;font:800 10px Nunito,sans-serif;padding:3px 1px;border-radius:4px}
+.hFan{display:flex;gap:4px;justify-content:center;margin:4px 0}
+.hFan span{width:38px;height:30px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:900;color:#fff;background:#24399a;border:2px solid #111;border-radius:7px;animation:hfan 2.5s steps(1) infinite}
+.hFan span.hv{font-size:22px}
+.hFan span:nth-child(1){animation-delay:0s}.hFan span:nth-child(2){animation-delay:-2s}.hFan span:nth-child(3){animation-delay:-1.5s}.hFan span:nth-child(4){animation-delay:-1s}.hFan span:nth-child(5){animation-delay:-.5s}
+@keyframes hfan{0%{background:#ffe14a;color:#111}20%,100%{background:#24399a;color:#fff}}
+.hMeter{position:relative;height:20px;border:3px solid #111;border-radius:10px;background:linear-gradient(90deg,#1fbf5f 0%,#ffe14a 62%,#ff9f1c 88%);overflow:hidden;margin:6px 0}
+.hMeter .z{position:absolute;right:0;top:0;bottom:0;width:8%;background:repeating-linear-gradient(45deg,#e8323c 0 6px,#a8141c 6px 12px)}
+.hMeter .n{position:absolute;top:0;bottom:0;width:4px;background:#111;animation:hneedle 2.3s ease-in-out infinite alternate}
+@keyframes hneedle{from{left:0}to{left:calc(100% - 4px)}}
+/* device switch */
+#helpScr .kb{display:none}
+#helpScr.kbMode .kb{display:block}#helpScr.kbMode span.kb{display:inline}
+#helpScr.kbMode .tc{display:none}
+.hNav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+#hDots{display:flex;gap:6px}
+#hDots i{width:10px;height:10px;border-radius:50%;border:2px solid #111;background:#fff;cursor:pointer}
+#hDots i.on{background:#ff3d6e}
+.hSkip{position:absolute;right:10px;bottom:-30px;background:none;border:0;color:#fff;font:800 13px Nunito,sans-serif;text-decoration:underline;cursor:pointer}
+#hPrev:disabled{opacity:.35}

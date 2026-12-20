@@ -61,6 +61,7 @@
     <button class="btn" id="pzResume">RESUME</button>
     <button class="btn blue" id="pzTimeout">⏱ CALL TIMEOUT</button>
     <div><button class="btn alt" id="pzGuide">Batting guide</button><button class="btn alt" id="pzSound">Sound</button></div>
+    <button class="btn alt" id="pzHelp">❓ How to play</button>
     <button class="btn pink" id="pzQuit">QUIT MATCH</button>
     <button class="btn alt" id="pzClose">CLOSE</button>
   </div>
@@ -92,13 +93,123 @@
     <button class="btn alt" id="assistMenu">Batting guide: ON</button><button class="btn alt" id="gfxBtn">Graphics: AUTO</button>
     <div class="oversSel">Overs: <span data-ov="2">2</span><span data-ov="3">3</span><span data-ov="6" class="on">6</span></div>
     <div class="record" id="record"></div>
-    <div class="how">
-      <b>Batting:</b> hold & drag toward where you want it (down = straight back past the bowler). <b>Short drag</b> = ground, <b>long drag</b> = LOFT. <b>Let go</b> to swing. Tap = block.<br>
-      <b>Bowling:</b> drag the target (length picks the ball), tap the movement arrow, tap the speed meter.<br>
-      Powerplay: 1 over in Quick Smash, 2 overs in matches · max 2 fielders outside the ring. Bowlers max 2 overs. Batters retire at 31.<br>
-      <b>⏸ / Esc</b> pauses. In rooms each side gets one 60-second ⏱ timeout per match.
-    </div>
+    <button class="btn blue" id="openHelp">❓ HOW TO PLAY</button>
     <div class="lb" id="lbMenu"></div>
+  </div>
+</div>
+
+<!-- HOW TO PLAY (sits above everything, also over the pause menu) -->
+<div id="helpScr">
+  <div class="card wide">
+    <div class="hTop"><span class="title comic">HOW TO PLAY</span>
+      <span id="hDev"><span data-d="tc">📱 Touch</span><span data-d="kb">⌨️ Keys</span></span></div>
+    <div id="hPages">
+
+      <div class="hp">
+        <h3 class="comic">1 · THE GAME</h3>
+        <p><b>6 a side · 6 overs · 5 wickets.</b> Small ground, big sixes. Score as many as you can, or chase the target.</p>
+        <div class="hModes">
+          <div><b>⚡ QUICK SMASH</b>You only bat. Post your score on the global top 10.</div>
+          <div><b>🤖 VS BOT</b>Toss, then you bat <i>and</i> bowl one innings each.</div>
+          <div><b>🎮 CUSTOM ROOM</b>1v1 with a mate. Make a room, send the 4-letter code.</div>
+        </div>
+        <p><b>Before every match</b> you pick 6 from your squad of 10. <b>The order you tap them = the batting order</b>, so openers first. You need exactly <b>1 keeper</b> and at least <b>2 bowlers</b>.</p>
+      </div>
+
+      <div class="hp">
+        <h3 class="comic">2 · BATTING: TIMING IS EVERYTHING</h3>
+        <p>Watch the <b style="color:#ff3d6e">pink marker</b>: that's where the ball will bounce. Then swing <b>as the ball reaches you</b>.</p>
+        <div class="hBar"><div class="hZones"><div class="hSweet"><span>SWEET SPOT</span></div></div><div class="hMark"></div></div>
+        <div class="hLegend"><span>⬅ too early</span><span style="color:#1fbf5f">PERFECT = always SIX 💥</span><span>too late ➡</span></div>
+        <p>This bar appears while you bat. The closer to the <b style="color:#1fbf5f">green sweet spot</b>, the bigger the hit. Way off = edge, miss, or out.</p>
+      </div>
+
+      <div class="hp">
+        <h3 class="comic">3 · BATTING: WHERE TO HIT</h3>
+        <div class="tc">
+          <div class="hRow">
+            <svg class="hPitch" viewBox="0 0 160 190" aria-label="Drag directions">
+              <rect x="56" y="8" width="48" height="174" rx="6" fill="#e9d9a8" stroke="#111" stroke-width="3"/>
+              <rect x="72" y="14" width="16" height="6" fill="#fff" stroke="#111" stroke-width="2"/>
+              <text x="80" y="36" text-anchor="middle" font-size="11" font-weight="900">BATTER</text>
+              <g stroke="#1557ff" stroke-width="5" stroke-linecap="round" fill="none">
+                <path d="M80 92 V150"/><path d="M80 92 L32 120"/><path d="M80 92 L128 120"/><path d="M80 92 L28 70"/><path d="M80 92 L132 70"/>
+              </g>
+              <g fill="#1557ff"><path d="M70 146 L80 164 L90 146Z"/><path d="M38 112 L22 126 L44 128Z"/><path d="M122 112 L138 126 L116 128Z"/><path d="M36 64 L18 66 L30 80Z"/><path d="M124 64 L142 66 L130 80Z"/></g>
+              <circle class="hFinger" cx="80" cy="92" r="10" fill="rgba(255,61,110,.85)" stroke="#111" stroke-width="2"/>
+              <text x="80" y="184" text-anchor="middle" font-size="10" font-weight="900">↓ straight back past the bowler</text>
+            </svg>
+            <ul class="hList">
+              <li><b>Press and hold</b> anywhere, <b>drag toward where you want the ball to go</b>, then <b>let go to swing</b>. Letting go is your timing.</li>
+              <li><b>Short flick</b> = along the ground (fours, safe).</li>
+              <li><b>Long drag</b> = in the air (sixes, but catchable). Longer = higher.</li>
+              <li><b>Just tap</b> = block.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="kb">
+          <div class="hRow">
+            <div class="hKeys">
+              <div><kbd class="big">↑</kbd></div>
+              <div><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></div>
+              <div><kbd class="space">SPACE</kbd></div>
+              <small>or W A S D</small>
+            </div>
+            <ul class="hList">
+              <li><b>The moment you press = your swing.</b> Press as the ball arrives.</li>
+              <li><b>↑</b> = GO BIG, straight. <b>↑ + ←</b> or <b>↑ + →</b> = loft over that side.</li>
+              <li><b>←</b> / <b>→</b> = along the ground to that side. <b>↓</b> = glance fine.</li>
+              <li><b>SPACE</b> = block.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="hp">
+        <h3 class="comic">4 · BOWLING: 3 TAPS</h3>
+        <div class="hSteps">
+          <div><b>① AIM</b>
+            <div class="hLen"><span style="background:#e8323c">YORKER</span><span style="background:#ff9f1c">FULL</span><span style="background:#1fbf5f">GOOD LENGTH</span><span style="background:#2f6bff">SHORT</span><span style="background:#8a5cf6">BOUNCER</span></div>
+            <small class="tc">Drag the <b style="color:#1557ff">blue target</b> on the pitch and let go.</small><small class="kb">Arrow keys move the <b style="color:#1557ff">blue target</b>, then SPACE.</small>
+            <small>Where it lands picks the ball: near the batter's feet = yorker, short = bouncer. Aim at the stumps!</small></div>
+          <div><b>② MOVEMENT</b>
+            <div class="hFan"><span class="hv">⇇</span><span>←</span><span>•</span><span>→</span><span class="hv">⇉</span></div>
+            <small><span class="tc">Tap</span><span class="kb">SPACE</span> when the arrow you want lights up. Middle = straight. Small = swing / spin. Big outer ones = <b>cutters</b> (pace) or <b>big turn</b> (spin), but slower. Bad timing = wrong ball!</small></div>
+          <div><b>③ SPEED</b>
+            <div class="hMeter"><div class="z"></div><div class="n"></div></div>
+            <small><span class="tc">Tap</span><span class="kb">SPACE</span> to bowl. Further right = faster and harder to hit. <b style="color:#e8323c">Red = NO-BALL</b> (+1 run and a free hit).</small></div>
+        </div>
+        <p class="kb"><b>R</b> = over / around the wicket · <b>F</b> = set your field</p>
+        <p class="tc">The button on the bowling bar switches over / around the wicket. Tap <b>FIELD</b> (bottom right) to set your field.</p>
+      </div>
+
+      <div class="hp">
+        <h3 class="comic">5 · RULES</h3>
+        <ul class="hList">
+          <li><b>Wide</b>: outside the white lines on the pitch. On the <b>leg side</b> (behind the batter's legs) it's stricter. +1 run.</li>
+          <li><b>No-ball</b>: bowling too fast (red on the meter). +1 run, and the <b>next ball is a FREE HIT</b>: you can't be out.</li>
+          <li><b>Powerplay</b>: 1 over in Quick Smash, 2 overs in matches. Only <b>2 fielders</b> allowed outside the ring, then 3.</li>
+          <li>Each bowler bowls <b>max 2 overs</b>, never two in a row. The <b>keeper can't bowl</b>.</li>
+          <li>A batter <b>retires at 31</b> to give everyone a go (they can come back if you run out of batters).</li>
+          <li><b>5 wickets</b> = all out.</li>
+        </ul>
+      </div>
+
+      <div class="hp">
+        <h3 class="comic">6 · PRO TIPS</h3>
+        <ul class="hList">
+          <li><b>🎯 Batting guide</b> (top right): shows the ball's path and gives a <b>wider timing window</b>. Turn it on while learning!</li>
+          <li>Sixes come from <b>timing, not dragging harder</b>. Hit the sweet spot.</li>
+          <li><b>FIELD</b> map (bottom right): see where the fielders are and hit the gaps.</li>
+          <li>Your players' <b>stats grow</b> as you play. Better TIM / POW = bigger hits.</li>
+          <li><b>⏸ / Esc</b> pauses. In rooms each side gets one 60-second <b>⏱ timeout</b>.</li>
+          <li>Collect badges in the <b>🏆 Hall of Fame</b>, and try to stay out of the <b>Hall of Shame</b> 🦆.</li>
+        </ul>
+      </div>
+
+    </div>
+    <div class="hNav"><button class="btn alt sm" id="hPrev">◀</button><div id="hDots"></div><button class="btn sm" id="hNext">NEXT ▶</button></div>
+    <button class="hSkip" id="hClose">skip</button>
   </div>
 </div>
 

@@ -1417,7 +1417,7 @@ refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
 // test hook
-window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
 
 
 // ================= career, badges, Hall of Fame / Shame =================
@@ -1561,3 +1561,37 @@ $('pzGuide').onclick = () => { setAssist(profile.assist === false); $('pzGuide')
 $('pzSound').onclick = () => { audioUnlock(); AU.muted = !AU.muted; $('mute').textContent = AU.muted ? '🔇' : '🔊'; $('pzSound').textContent = 'Sound: ' + (AU.muted ? 'OFF' : 'ON'); };
 $('pzQuit').onclick = () => { if (!pzQuitArm) { pzQuitArm = true; $('pzQuit').textContent = 'TAP AGAIN TO QUIT'; return; } toMenu(); };
 addEventListener('blur', () => { if (M && state !== 'end' && !frozen && M.mode !== 'room') freeze('pause'); });   // tab switch / alt-tab pauses solo games
+
+
+// ================= how to play =================
+let helpPage = 0;
+const helpPages = () => [...document.querySelectorAll('#hPages .hp')];
+function setHelpDev(kb) { $('helpScr').classList.toggle('kbMode', kb); document.querySelectorAll('#hDev span').forEach(x => x.classList.toggle('on', (x.dataset.d === 'kb') === kb)); }
+function helpGo(i) {
+  const P = helpPages(); helpPage = clamp(i, 0, P.length - 1);
+  P.forEach((p, k) => p.classList.toggle('on', k === helpPage));
+  $('hDots').innerHTML = P.map((_, k) => '<i class="' + (k === helpPage ? 'on' : '') + '" data-k="' + k + '"></i>').join('');
+  $('hDots').querySelectorAll('i').forEach(d => d.onclick = () => helpGo(+d.dataset.k));
+  $('hPrev').disabled = helpPage === 0;
+  $('hNext').textContent = helpPage === P.length - 1 ? "LET'S PLAY! 🏏" : 'NEXT ▶';
+  $('hPages').scrollTop = 0;
+}
+function openHelp(page = 0) { setHelpDev(!isTouch); $('helpScr').classList.add('show'); helpGo(page); }
+function closeHelp() { $('helpScr').classList.remove('show'); if (!profile.seenHelp) { profile.seenHelp = true; saveProfile(profile); } }
+$('openHelp').onclick = () => openHelp(0);
+$('pzHelp').onclick = () => openHelp(M && localBowls() ? 3 : 1);
+$('hPrev').onclick = () => helpGo(helpPage - 1);
+$('hNext').onclick = () => { if (helpPage === helpPages().length - 1) closeHelp(); else helpGo(helpPage + 1); };
+$('hClose').onclick = closeHelp;
+document.querySelectorAll('#hDev span').forEach(x => x.onclick = () => setHelpDev(x.dataset.d === 'kb'));
+addEventListener('keydown', e => {
+  if (!$('helpScr').classList.contains('show')) return;
+  if (e.code === 'ArrowRight' || e.code === 'Enter') { e.stopImmediatePropagation(); $('hNext').click(); }
+  else if (e.code === 'ArrowLeft') { e.stopImmediatePropagation(); helpGo(helpPage - 1); }
+  else if (e.code === 'Escape') { e.stopImmediatePropagation(); closeHelp(); }
+}, true);
+{ let sx = null; const hp = $('hPages');
+  hp.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+  hp.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 50) helpGo(helpPage + (dx < 0 ? 1 : -1)); }); }
+// first visit: show it once the device check is done
+{ const t = setInterval(() => { if (!profile.seenHelp && !$('loadScr').classList.contains('show') && !M) { clearInterval(t); openHelp(0); } else if (profile.seenHelp) clearInterval(t); }, 500); }

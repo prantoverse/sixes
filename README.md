@@ -29,6 +29,7 @@ Plain ES modules + three.js from CDN, no build step. `js/sim.js` (physics + AI),
 All players are fictional.
 
 ## Pause, timeouts & halls
+- **❓ How to play**: a 6-page guide (touch or keyboard). Opens on the first visit, and from the menu or the pause screen.
 - **⏸ / Esc / P** pauses Quick Smash and vs Bot (the game greys out and fully stops). Switching tabs pauses too.
 - **Rooms:** ⏱ opens the match menu. Each side gets **one 60-second timeout per match** (not per innings). Both players freeze; only the caller can end it early.
 - The next ball waits until every banner and celebration has finished, so nobody bowls through a banner.
