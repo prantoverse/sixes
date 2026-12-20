@@ -231,14 +231,14 @@ body.frozen #hud,body.frozen #fxLayer,body.frozen #bowlbar,body.frozen #ticker,b
 /* ---- how to play ---- */
 #helpScr{position:fixed;inset:0;z-index:13;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(8,14,10,.72)}
 #helpScr.show{display:flex}
-#helpScr .card{position:relative;display:flex;flex-direction:column;max-height:96vh}
+#helpScr .card{position:relative;display:flex;flex-direction:column;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px)}
 .hTop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .hTop .title{font-size:32px;line-height:1.1;margin:0;transform:none;-webkit-text-stroke:2px #111;text-shadow:3px 3px 0 #ff3d6e}
 .hTop{margin-bottom:6px;padding-bottom:6px;border-bottom:3px dashed #111}
-#hDev{display:flex;gap:4px}
+#hDev{display:flex;gap:4px;align-items:center}
 #hDev span{font:800 12px Nunito,sans-serif;padding:3px 8px;border:2px solid #111;border-radius:8px;background:#fff;cursor:pointer}
 #hDev span.on{background:#ffe14a}
-#hPages{overflow:hidden auto;text-align:left;min-height:300px;touch-action:pan-y}
+#hPages{overflow:hidden auto;text-align:left;flex:1 1 auto;min-height:0;touch-action:pan-y;overscroll-behavior:contain}
 .hp{display:none;animation:hin .2s ease-out}
 .hp.on{display:block}
 @keyframes hin{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
@@ -289,8 +289,45 @@ kbd.big{background:#ffe14a}kbd.space{min-width:150px;font-size:13px}
 .hSkip{position:absolute;right:10px;bottom:-30px;background:none;border:0;color:#fff;font:800 13px Nunito,sans-serif;text-decoration:underline;cursor:pointer}
 #hPrev:disabled{opacity:.35}
 .hRec{display:none;background:#dff3ff;border:2px solid #1557ff;border-radius:10px;padding:5px 9px;font-size:13px;font-weight:600;margin:4px 0 6px}
-#helpScr.desk .hRec{display:block}
+#helpScr.msMode .hRec{display:block}
 .hFanRow{display:flex;gap:6px;margin:5px auto;max-width:520px}
 .hMoveBox{flex:1;position:relative;background:linear-gradient(180deg,#24399a,#101a4a);border:2px solid #111;border-radius:12px;padding:3px 6px 0}
 .hMoveBox svg{width:100%;display:block}
 .hMoveBox i{position:absolute;left:8px;top:4px;font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:#ffe14a;font-style:normal}
+
+.hNav{flex:none}
+.hNav .btn{white-space:nowrap}
+.hX{width:30px;height:28px;margin-left:4px;border:2px solid #111;border-radius:8px;background:#fff;font:900 14px Nunito,sans-serif;cursor:pointer}
+/* phones: compact so a page fits without scrolling */
+@media (max-width:600px),(max-height:520px){
+  #helpScr{padding:8px}
+  #helpScr .card{padding:10px 11px;border-width:3px;box-shadow:5px 5px 0 #111}
+  .hTop{gap:4px;margin-bottom:4px;padding-bottom:4px}
+  .hTop .title{font-size:22px}
+  #hDev span{font-size:11px;padding:2px 6px}
+  .hp h3{font-size:17px;margin:3px 0 2px}
+  .hp p,.hList{font-size:12.5px;line-height:1.35}
+  .hList{padding-left:16px}.hList li{margin:2px 0}
+  .hModes{gap:4px;margin:5px 0}
+  .hModes div{font-size:12px;padding:4px 8px}.hModes b{font-size:16px}
+  .hRow{gap:8px}.hPitch{width:108px}
+  .hBar{margin:18px 2px 2px;height:20px}
+  .hSteps{gap:5px}.hSteps>div{padding:5px 7px}.hSteps>div>b{font-size:16px}.hSteps small{font-size:11.5px}
+  .hRec{font-size:12px;padding:4px 8px}
+  kbd{min-width:32px;height:32px;font-size:15px}kbd.space{min-width:120px}
+  .hNav{margin-top:6px}
+  .hNav .btn{font-size:18px;padding:3px 14px;box-shadow:3px 3px 0 #111;border-width:3px}
+  #hDots{gap:4px}#hDots i{width:8px;height:8px}
+}
+/* landscape phones: use the width */
+@media (max-height:520px) and (min-width:560px){
+  .hSteps{grid-template-columns:repeat(3,1fr)}
+  .hModes{grid-template-columns:repeat(3,1fr)}
+  .hPitch{width:86px}
+}
+@media (max-width:600px),(max-height:520px){
+  .hMoveBox svg{max-height:64px}
+  .hLen span{font-size:9px;padding:2px 1px}
+  .hMeter{height:16px;margin:4px 0}
+}
+@media (max-height:520px) and (min-width:560px){ .hMoveBox svg{max-height:52px} .hSteps small{font-size:11px;line-height:1.3} }

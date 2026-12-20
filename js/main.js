@@ -1566,19 +1566,20 @@ addEventListener('blur', () => { if (M && state !== 'end' && !frozen && M.mode !
 // ================= how to play =================
 let helpPage = 0;
 const helpPages = () => [...document.querySelectorAll('#hPages .hp')];
-function setHelpDev(kb) {
-  // computers: mouse works exactly like touch (click-hold-drag-let go), so it's the recommended way
-  $('helpScr').classList.toggle('desk', !isTouch);
-  $('hDevTc').textContent = isTouch ? '📱 Touch' : '🖱️ Mouse (recommended)';
-  document.querySelectorAll('#helpScr .tw').forEach(el => { const t = el.dataset.t || (el.dataset.t = el.textContent); el.textContent = isTouch ? t : (t[0] === 'T' ? 'Click' : 'click'); });
-  $('helpScr').classList.toggle('kbMode', kb); document.querySelectorAll('#hDev span').forEach(x => x.classList.toggle('on', (x.dataset.d === 'kb') === kb)); }
+// three panels: 📱 Touch (phones) · 🖱️ Mouse (computers, recommended: plays exactly like touch) · ⌨️ Keys
+function setHelpDev(mode) {
+  const H = $('helpScr');
+  H.classList.toggle('kbMode', mode === 'kb'); H.classList.toggle('msMode', mode === 'ms');
+  document.querySelectorAll('#helpScr .tw').forEach(el => { const t = el.dataset.t || (el.dataset.t = el.textContent); el.textContent = mode === 'ms' ? (t[0] === 'T' ? 'Click' : 'click') : t; });
+  document.querySelectorAll('#hDev span').forEach(x => { x.classList.toggle('on', x.dataset.d === mode); if (x.dataset.d === 'ms') x.textContent = '🖱️ Mouse' + (isTouch ? '' : ' (recommended)'); });
+}
 function helpGo(i) {
   const P = helpPages(); helpPage = clamp(i, 0, P.length - 1);
   P.forEach((p, k) => p.classList.toggle('on', k === helpPage));
   $('hDots').innerHTML = P.map((_, k) => '<i class="' + (k === helpPage ? 'on' : '') + '" data-k="' + k + '"></i>').join('');
   $('hDots').querySelectorAll('i').forEach(d => d.onclick = () => helpGo(+d.dataset.k));
   $('hPrev').disabled = helpPage === 0;
-  $('hNext').textContent = helpPage === P.length - 1 ? "LET'S PLAY! 🏏" : 'NEXT ▶';
+  $('hNext').textContent = helpPage === P.length - 1 ? (innerWidth < 360 ? 'PLAY! 🏏' : "LET'S PLAY! 🏏") : 'NEXT ▶';
   $('hPages').scrollTop = 0;
 }
 // the bowling page shows the real in-game movement gauge (pace + spin), lighting up like in a match
@@ -1593,14 +1594,14 @@ function helpFanStart() {
     svgs.forEach(sv => sv.querySelectorAll('.mv').forEach((el, j) => el.classList.toggle('on', j === i)));
   }, 280);
 }
-function openHelp(page = 0) { setHelpDev(false); $('helpScr').classList.add('show'); helpGo(page); helpFanStart(); }
+function openHelp(page = 0) { setHelpDev(isTouch ? 'tc' : 'ms'); $('helpScr').classList.add('show'); helpGo(page); helpFanStart(); }
 function closeHelp() { clearInterval(helpFanT); $('helpScr').classList.remove('show'); if (!profile.seenHelp) { profile.seenHelp = true; saveProfile(profile); } }
 $('openHelp').onclick = () => openHelp(0);
 $('pzHelp').onclick = () => openHelp(M && localBowls() ? 3 : 1);
 $('hPrev').onclick = () => helpGo(helpPage - 1);
 $('hNext').onclick = () => { if (helpPage === helpPages().length - 1) closeHelp(); else helpGo(helpPage + 1); };
 $('hClose').onclick = closeHelp;
-document.querySelectorAll('#hDev span').forEach(x => x.onclick = () => setHelpDev(x.dataset.d === 'kb'));
+document.querySelectorAll('#hDev span').forEach(x => x.onclick = () => setHelpDev(x.dataset.d));
 addEventListener('keydown', e => {
   if (!$('helpScr').classList.contains('show')) return;
   if (e.code === 'ArrowRight' || e.code === 'Enter') { e.stopImmediatePropagation(); $('hNext').click(); }
