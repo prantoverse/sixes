@@ -1096,18 +1096,24 @@ const LB = {
     if (!r.ok) throw new Error('post ' + r.status);
   }
 };
+// ---------- name filter: hate symbols, slurs, gali (English + Bangla), incl. l33t spellings ----------
+const BAD = /(hitler|nazi(?![amr])|heil|1488|kkk|isis|nigg|n1gg|fag(?!un)|cunt|bitch|fuck|whore|slut|khanki|chudi|chuda|choda|chudir|bokachod|bainchod|madarchod|motherchod|harami|shuorer|shuar|kuttarbach|rapist)/;
+const normName = n => String(n).toLowerCase().replace(/[0@4]/g, m => ({ '0': 'o', '@': 'a', '4': 'a' }[m])).replace(/[1!|]/g, 'i').replace(/3/g, 'e').replace(/[5$]/g, 's').replace(/7/g, 't').replace(/[^a-z]/g, '');
+export const nameOk = n => !BAD.test(normName(n));
+const showName = n => nameOk(n) ? n : 'Anonymous fan';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function renderLB(id) {
   const el = $(id);
   el.innerHTML = '<h3>' + (LB.on ? 'QUICK SMASH · GLOBAL TOP 10' : 'YOUR BEST') + '</h3><ol><li class="muted">loading…</li></ol>';
   try {
     const rows = await LB.top();
-    el.querySelector('ol').innerHTML = rows.length ? rows.slice(0, 10).map((r, i) => '<li><span>' + (i + 1) + '. ' + esc(r.name) + '</span><span>' + r.score + '/' + r.wickets + ' · ' + r.sixes + '×6</span></li>').join('') : '<li class="muted">No scores yet. Be the first legend.</li>';
+    el.querySelector('ol').innerHTML = rows.length ? rows.slice(0, 10).map((r, i) => '<li><span>' + (i + 1) + '. ' + esc(showName(r.name)) + '</span><span>' + r.score + '/' + r.wickets + ' · ' + r.sixes + '×6</span></li>').join('') : '<li class="muted">No scores yet. Be the first legend.</li>';
   } catch (e) { el.querySelector('ol').innerHTML = '<li class="muted">Leaderboard offline right now.</li>'; }
 }
 $('submit').onclick = async () => {
   if (!M || M.posted) return;
   const I = M.inn[0], name = $('name').value.trim().slice(0, 16) || 'Anonymous';
+  if (!nameOk(name)) { $('submit').textContent = 'NAME NOT ALLOWED'; setTimeout(() => $('submit').textContent = 'POST', 1800); return; }
   profile.name = name; saveProfile(profile);
   $('submit').disabled = true; $('submit').textContent = '…';
   try { await LB.submit({ name, score: I.runs, wickets: I.wkts, sixes: I.sixes, balls: Math.max(1, I.balls) }); M.posted = true; $('submit').textContent = 'POSTED!'; }
@@ -1126,7 +1132,7 @@ function roomStatus(s, ok) { $('roomStatus').textContent = s; $('roomStatus').st
 async function enterRoom(code, host) {
   const sq = mySquadOrPrompt(); if (!sq) return;
   if (!LB.on) { roomStatus('Online rooms need Supabase config.'); return; }
-  me.name = ($('pname').value.trim() || 'Player').slice(0, 16); profile.name = me.name; saveProfile(profile);
+  me.name = ($('pname').value.trim() || 'Player').slice(0, 16); if (!nameOk(me.name)) me.name = 'Player'; profile.name = me.name; saveProfile(profile);
   roomStatus('Connecting…', true);
   try { room = await joinRoom(CFG, code, me); }
   catch (e) { roomStatus('Could not connect (' + e.message + ').'); room = null; return; }
