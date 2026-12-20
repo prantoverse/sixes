@@ -288,6 +288,8 @@ kbd.big{background:#ffe14a}kbd.space{min-width:150px;font-size:13px}
 #hDots i.on{background:#ff3d6e}
 .hSkip{position:absolute;right:10px;bottom:-30px;background:none;border:0;color:#fff;font:800 13px Nunito,sans-serif;text-decoration:underline;cursor:pointer}
 #hPrev:disabled{opacity:.35}
+.hRec{display:none;background:#dff3ff;border:2px solid #1557ff;border-radius:10px;padding:5px 9px;font-size:13px;font-weight:600;margin:4px 0 6px}
+#helpScr.desk .hRec{display:block}
 .hFanRow{display:flex;gap:6px;margin:5px auto;max-width:520px}
 .hMoveBox{flex:1;position:relative;background:linear-gradient(180deg,#24399a,#101a4a);border:2px solid #111;border-radius:12px;padding:3px 6px 0}
 .hMoveBox svg{width:100%;display:block}

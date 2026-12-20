@@ -242,7 +242,7 @@ function showBowlUI() {
   $('sideBtn').textContent = bowlAround ? 'AROUND THE WICKET' : 'OVER THE WICKET';
   $('sideBtn').onclick = e => { e.stopPropagation(); bowlAround = !bowlAround; showBowlUI(); };
   const tip = (profile.bowledBalls || 0) < 3;
-  $('bh').textContent = tip ? (isTouch ? 'Drag the target: length picks the ball (yorker · bouncer…) · let go · tap the swing · tap the speed' : '←→↑↓ aim · SPACE: movement → speed · R over/around · F field') : '';
+  $('bh').textContent = tip ? (isTouch ? 'Drag the target: length picks the ball (yorker · bouncer…) · let go · tap the swing · tap the speed' : '🖱️ Drag the target · click for the arrow · click for the speed (or keys: ←→↑↓ aim · SPACE · R side · F field)') : '';
   if (!kbTarget) kbTarget = { x: 0.15 * SIM.hand(striker()), y: BAT.y - 5 };
   $('bowlbar').classList.remove('hide');
 }
@@ -491,7 +491,7 @@ function update(dt) {
       const side = bowlTeam().side;
       if (st > 1.2 && Math.random() < 0.004) heckle('idle', 1);
       if (fxBusy()) hint('');
-      else if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'SHORT FLICK = GROUND · LONGER DRAG = LOFT · LET GO TO SWING' : '↑ = GO BIG · ←/→/↓ = ALONG THE GROUND · SPACE = BLOCK') : '');
+      else if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'SHORT FLICK = GROUND · LONGER DRAG = LOFT · LET GO TO SWING' : '🖱️ MOUSE: CLICK-HOLD · DRAG · LET GO TO SWING (or keys: ↑ GO BIG · ←/→/↓ GROUND · SPACE BLOCK)') : '');
       if (fxBusy()) { if (side === 'human' && !$('bowlbar').classList.contains('hide') && !meterOn) $('bowlbar').classList.add('hide'); break; }   // nobody bowls during a banner
       if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
@@ -1566,7 +1566,12 @@ addEventListener('blur', () => { if (M && state !== 'end' && !frozen && M.mode !
 // ================= how to play =================
 let helpPage = 0;
 const helpPages = () => [...document.querySelectorAll('#hPages .hp')];
-function setHelpDev(kb) { $('helpScr').classList.toggle('kbMode', kb); document.querySelectorAll('#hDev span').forEach(x => x.classList.toggle('on', (x.dataset.d === 'kb') === kb)); }
+function setHelpDev(kb) {
+  // computers: mouse works exactly like touch (click-hold-drag-let go), so it's the recommended way
+  $('helpScr').classList.toggle('desk', !isTouch);
+  $('hDevTc').textContent = isTouch ? '📱 Touch' : '🖱️ Mouse (recommended)';
+  document.querySelectorAll('#helpScr .tw').forEach(el => { const t = el.dataset.t || (el.dataset.t = el.textContent); el.textContent = isTouch ? t : (t[0] === 'T' ? 'Click' : 'click'); });
+  $('helpScr').classList.toggle('kbMode', kb); document.querySelectorAll('#hDev span').forEach(x => x.classList.toggle('on', (x.dataset.d === 'kb') === kb)); }
 function helpGo(i) {
   const P = helpPages(); helpPage = clamp(i, 0, P.length - 1);
   P.forEach((p, k) => p.classList.toggle('on', k === helpPage));
@@ -1588,7 +1593,7 @@ function helpFanStart() {
     svgs.forEach(sv => sv.querySelectorAll('.mv').forEach((el, j) => el.classList.toggle('on', j === i)));
   }, 280);
 }
-function openHelp(page = 0) { setHelpDev(!isTouch); $('helpScr').classList.add('show'); helpGo(page); helpFanStart(); }
+function openHelp(page = 0) { setHelpDev(false); $('helpScr').classList.add('show'); helpGo(page); helpFanStart(); }
 function closeHelp() { clearInterval(helpFanT); $('helpScr').classList.remove('show'); if (!profile.seenHelp) { profile.seenHelp = true; saveProfile(profile); } }
 $('openHelp').onclick = () => openHelp(0);
 $('pzHelp').onclick = () => openHelp(M && localBowls() ? 3 : 1);

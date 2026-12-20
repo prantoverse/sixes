@@ -102,7 +102,7 @@
 <div id="helpScr">
   <div class="card wide">
     <div class="hTop"><span class="title comic">HOW TO PLAY</span>
-      <span id="hDev"><span data-d="tc">📱 Touch</span><span data-d="kb">⌨️ Keys</span></span></div>
+      <span id="hDev"><span data-d="tc" id="hDevTc">📱 Touch</span><span data-d="kb">⌨️ Keys</span></span></div>
     <div id="hPages">
 
       <div class="hp">
@@ -126,10 +126,11 @@
 
       <div class="hp">
         <h3 class="comic">3 · BATTING: WHERE TO HIT</h3>
+        <div class="hRec">🖱️ On a computer, <b>use the mouse</b> (recommended): click, hold, drag, let go. It plays just like the phone version and is much easier than the keyboard.</div>
         <div class="tc">
           <div class="hRow">
-            <svg class="hPitch" viewBox="0 0 160 190" aria-label="Drag directions">
-              <rect x="56" y="8" width="48" height="174" rx="6" fill="#e9d9a8" stroke="#111" stroke-width="3"/>
+            <svg class="hPitch" viewBox="0 0 160 196" aria-label="Drag directions">
+              <rect x="56" y="8" width="48" height="160" rx="6" fill="#e9d9a8" stroke="#111" stroke-width="3"/>
               <rect x="72" y="14" width="16" height="6" fill="#fff" stroke="#111" stroke-width="2"/>
               <text x="80" y="36" text-anchor="middle" font-size="11" font-weight="900">BATTER</text>
               <g stroke="#1557ff" stroke-width="5" stroke-linecap="round" fill="none">
@@ -137,13 +138,13 @@
               </g>
               <g fill="#1557ff"><path d="M70 146 L80 164 L90 146Z"/><path d="M38 112 L22 126 L44 128Z"/><path d="M122 112 L138 126 L116 128Z"/><path d="M36 64 L18 66 L30 80Z"/><path d="M124 64 L142 66 L130 80Z"/></g>
               <circle class="hFinger" cx="80" cy="92" r="10" fill="rgba(255,61,110,.85)" stroke="#111" stroke-width="2"/>
-              <text x="80" y="184" text-anchor="middle" font-size="10" font-weight="900">↓ straight back past the bowler</text>
+              <text x="80" y="190" text-anchor="middle" font-size="10" font-weight="900">↓ straight back past the bowler</text>
             </svg>
             <ul class="hList">
               <li><b>Press and hold</b> anywhere, <b>drag toward where you want the ball to go</b>, then <b>let go to swing</b>. Letting go is your timing.</li>
               <li><b>Short flick</b> = along the ground (fours, safe).</li>
               <li><b>Long drag</b> = in the air (sixes, but catchable). Longer = higher.</li>
-              <li><b>Just tap</b> = block.</li>
+              <li><b>Just <span class="tw">tap</span></b> = block.</li>
             </ul>
           </div>
         </div>
@@ -167,6 +168,7 @@
 
       <div class="hp">
         <h3 class="comic">4 · BOWLING: 3 TAPS</h3>
+        <div class="hRec">🖱️ <b>Mouse recommended</b>: drag the target, then just click for the arrow and the speed.</div>
         <div class="hSteps">
           <div><b>① AIM</b>
             <div class="hLen"><span style="background:#e8323c">YORKER</span><span style="background:#ff9f1c">FULL</span><span style="background:#1fbf5f">GOOD LENGTH</span><span style="background:#2f6bff">SHORT</span><span style="background:#8a5cf6">BOUNCER</span></div>
@@ -177,13 +179,13 @@
               <div class="hMoveBox"><svg id="hFanPace" class="moveSvg" viewBox="0 0 260 150" aria-label="Pace movement"></svg><i>PACE</i></div>
               <div class="hMoveBox"><svg id="hFanSpin" class="moveSvg" viewBox="0 0 260 150" aria-label="Spin movement"></svg><i>SPIN</i></div>
             </div>
-            <small>The arrows light up one by one. <span class="tc">Tap</span><span class="kb">Press SPACE</span> when the one you want is lit. Middle = <b>straight</b>. Inner arrows = <b>swing</b> (pace) / <b>turn</b> (spin). The big outer arrows (they light up <b>white</b>) = <b>cutters</b> / <b>big turn</b>, but slower. Tap at the wrong moment and you bowl the wrong ball!</small></div>
+            <small>The arrows light up one by one. <span class="tc tw">Tap</span><span class="kb">Press SPACE</span> when the one you want is lit. Middle = <b>straight</b>. Inner arrows = <b>swing</b> (pace) / <b>turn</b> (spin). The big outer arrows (they light up <b>white</b>) = <b>cutters</b> / <b>big turn</b>, but slower. Tap at the wrong moment and you bowl the wrong ball!</small></div>
           <div><b>③ SPEED</b>
             <div class="hMeter"><div class="z"></div><div class="n"></div></div>
-            <small><span class="tc">Tap</span><span class="kb">SPACE</span> to bowl. Further right = faster and harder to hit. <b style="color:#e8323c">Red = NO-BALL</b> (+1 run and a free hit).</small></div>
+            <small><span class="tc tw">Tap</span><span class="kb">SPACE</span> to bowl. Further right = faster and harder to hit. <b style="color:#e8323c">Red = NO-BALL</b> (+1 run and a free hit).</small></div>
         </div>
         <p class="kb"><b>R</b> = over / around the wicket · <b>F</b> = set your field</p>
-        <p class="tc">The button on the bowling bar switches over / around the wicket. Tap <b>FIELD</b> (bottom right) to set your field.</p>
+        <p class="tc">The button on the bowling bar switches over / around the wicket. <span class="tw">Tap</span> <b>FIELD</b> (bottom right) to set your field.</p>
       </div>
 
       <div class="hp">
