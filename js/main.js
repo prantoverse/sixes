@@ -1,9 +1,9 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612220145';
-import * as SIM from './sim.js?v=2612220145';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612220145';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612220145';
-import { joinRoom, makeCode } from './net.js?v=2612220145';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612220150';
+import * as SIM from './sim.js?v=2612220150';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612220150';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612220150';
+import { joinRoom, makeCode } from './net.js?v=2612220150';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -1224,6 +1224,7 @@ function endMatch() {
   $('fwTitle').innerHTML = (M.mode === 'smash' ? '💥 ' + title : title === 'TIED!' ? '🤝 TIED!' : '🏆 ' + esc(fwText) + ' WINS!') + '<small>tap to continue</small>';
   $('fwTitle').classList.add('show');
   ceremony(true); fireworksShow(fwText, 6.5); fwUntil = now + 6.8; crowdCheer(1);
+  snapCamera({ cam: 'sky' }, now);   // hard cut, so the sky text is never seen from behind (mirrored)
   const showCard = () => { if (!M || $('endScr').classList.contains('show')) return; $('fwTitle').classList.remove('show'); fwUntil = 0; show('endScr', true); };
   clearTimeout(fwTimer); fwTimer = setTimeout(showCard, 6800);
   $('fwTitle').onclick = showCard;
@@ -1491,7 +1492,7 @@ refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
 // test hook
-window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
 
 
 // ================= career, badges, Hall of Fame / Shame =================

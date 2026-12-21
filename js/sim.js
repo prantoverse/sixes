@@ -1,5 +1,5 @@
 // Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
-import { fx } from './data.js?v=2612220145';
+import { fx } from './data.js?v=2612220150';
 
 export const R = 38, RING = 17, G = 9.81;   // small 6-a-side ground; RING = inner-circle radius around each set of stumps
 // the inner ring is a 'stadium' shape: semicircles round each end's stumps joined by straight lines
