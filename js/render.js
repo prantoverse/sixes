@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612202331';
-import { Player, OUTLINE } from './players.js?v=2612202331';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612220119';
+import { Player, OUTLINE } from './players.js?v=2612220119';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -25,7 +25,7 @@ export function initRender(canvas) {
   scene.fog = new THREE.Fog(0xbfe3ff, 120, 260);
   camera = new THREE.PerspectiveCamera(40, 1, 0.5, 700);
   camPos.copy(V(0, 70, 45)); camLook.copy(V(0, 0, 0));
-  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x4f8a3a, 1.5));
+  hemiRef = new THREE.HemisphereLight(0xeaf6ff, 0x4f8a3a, 1.5); scene.add(hemiRef);
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
   sun.position.copy(V(-30, -20, 60)); sun.target.position.copy(V(0, 5, 0));
   sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sunRef = sun;
@@ -34,6 +34,8 @@ export function initRender(canvas) {
   scene.add(sun, sun.target);
   buildStadium();
   buildDynamic();
+  buildExtras();
+  setLook({});
   resize();
   addEventListener('resize', resize);
   return { renderer, scene, camera };
@@ -60,6 +62,7 @@ function canvasTex(w, h, draw, repeat) {
 
 // ---------- static stadium ----------
 let crowd; const placards = [];
+let hemiRef = null, pitchMat = null, boardMatsRef = [], lampMats = [], glows = [];
 function buildStadium() {
   // grass
   const grass = canvasTex(1024, 1024, (g, w, h) => {
@@ -70,9 +73,20 @@ function buildStadium() {
   const field = new THREE.Mesh(new THREE.CircleGeometry(R + 4, 96), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 }));
   field.rotation.x = -Math.PI / 2; field.receiveShadow = true; scene.add(field);
   // pitch
-  const pitchTex = canvasTex(128, 1024, (g, w, h) => {
-    g.fillStyle = '#e3cf96'; g.fillRect(0, 0, w, h);
+  pitchMat = new THREE.MeshStandardMaterial({ map: pitchTexture('flat'), roughness: 1 });
+  const pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 24), pitchMat);
+  pitch.rotation.x = -Math.PI / 2; pitch.position.y = 0.01; pitch.receiveShadow = true; scene.add(pitch);
+  buildStands();
+}
+// pitch surface per type: flat = pale, green = grassy, dusty = orange dust, cracked = dark cracks
+function pitchTexture(type) {
+  return canvasTex(128, 1024, (g, w, h) => {
+    const base = { flat: '#e3cf96', green: '#b8c27a', dusty: '#d6a865', cracked: '#dcc48b' }[type] || '#e3cf96';
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '150,120,70' : '240,225,180'},.18)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    if (type === 'green') for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${Math.random() < .6 ? '70,140,60' : '120,170,80'},.35)`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 4); }
+    if (type === 'dusty') for (let i = 0; i < 70; i++) { const x = Math.random() * w, y = Math.random() * h, r = 6 + Math.random() * 18, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(160,95,40,.45)'); gr.addColorStop(1, 'rgba(160,95,40,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    if (type === 'cracked') { g.strokeStyle = 'rgba(70,50,25,.75)'; g.lineWidth = 1.4; for (let i = 0; i < 46; i++) { let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (Math.random() - .5) * 22; y += (Math.random() - .5) * 26; g.lineTo(x, y); } g.stroke(); } }
     g.fillStyle = '#fff';
     const Y = y => (y + 12) / 24 * h;
     for (const y of [-10, 10]) g.fillRect(0, Y(y) - 2, w, 4);
@@ -81,8 +95,8 @@ function buildStadium() {
     const X = x => (x + 1.525) / 3.05 * w;
     for (const end of [-1, 1]) for (const x of [-0.89, 0.89]) { const y0 = end > 0 ? Y(8.6) : Y(-10); g.fillRect(X(x) - 2, y0, 4, h * 1.4 / 24); }
   });
-  const pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 24), new THREE.MeshStandardMaterial({ map: pitchTex, roughness: 1 }));
-  pitch.rotation.x = -Math.PI / 2; pitch.position.y = 0.01; pitch.receiveShadow = true; scene.add(pitch);
+}
+function buildStands() {
   // ring (dashed)
   const pts = ringPath(128).map(p => V(p.x, p.y, 0.03));
   const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 1.2, transparent: true, opacity: 0.8 }));
@@ -92,7 +106,7 @@ function buildStadium() {
   rope.rotation.x = Math.PI / 2; rope.position.y = 0.1; scene.add(rope);
   // ad boards
   const words = [['SIXES!', '#ffe14a', '#111'], ['patiHash', '#ff3d6e', '#fff'], ['KABOOM', '#2f6bff', '#fff'], ['GULLY COLA', '#111', '#ffe14a']];
-  const boardMats = words.map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: canvasTex(256, 32, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = 'bold 24px Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, w / 2, h / 2 + 1); }), emissive: 0x222222, roughness: 0.6 }));
+  const boardMats = boardMatsRef = words.map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: canvasTex(256, 32, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = 'bold 24px Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, w / 2, h / 2 + 1); }), emissive: 0x222222, roughness: 0.6 }));
   const N = 44, rB = R + 2;
   for (let i = 0; i < N; i++) {
     const a = (i + 0.5) / N * Math.PI * 2, wSeg = 2 * Math.PI * rB / N;
@@ -109,20 +123,28 @@ function buildStadium() {
   const cols = [0xff3d6e, 0xffe14a, 0x6ee7ff, 0xffffff, 0x1fbf5f, 0xe8323c, 0xff9f1c, 0xb388ff, 0x2f6bff];
   const count = 8000;   // allocated for Ultra; lower tiers draw fewer
   // crowd bounce runs on the GPU (vertex shader), not 9000 matrix updates per frame on the CPU
-  const crowdMat = new THREE.MeshLambertMaterial();
+  // 2D cut-out people (one texture atlas: standing, waving, flag, arms up); shirts tinted per person
+  const crowdMat = new THREE.MeshLambertMaterial({ map: crowdAtlas(), alphaTest: 0.3, side: THREE.DoubleSide });
   crowdMat.onBeforeCompile = sh => {
     sh.uniforms.uTime = crowdU.uTime; sh.uniforms.uJump = crowdU.uJump;
-    sh.vertexShader = 'uniform float uTime; uniform float uJump;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n  transformed.y += max(0.0, sin(uTime * 14.0 + float(gl_InstanceID) * 1.7)) * 0.35 * uJump;');
+    sh.vertexShader = 'uniform float uTime; uniform float uJump; attribute float aSil;\n' + sh.vertexShader
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float sil = aSil; if (uJump > 0.35 && mod(float(gl_InstanceID), 3.0) < 2.0) sil = 3.0;\n  vMapUv.x = (vMapUv.x + sil) / 4.0;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += max(0.0, sin(uTime * 14.0 + float(gl_InstanceID) * 1.7)) * 0.35 * uJump;');
   };
-  crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1.0, 0.45), crowdMat, count);
+  crowdMat.customProgramCacheKey = () => 'crowdSil';
+  const pg = new THREE.PlaneGeometry(0.95, 1.75); pg.translate(0, 0.86, 0);
+  crowd = new THREE.InstancedMesh(pg, crowdMat, count);
+  const sil = new Float32Array(count);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
   for (let i = 0; i < count; i++) {
-    const tierI = (Math.random() * 9) | 0, a = Math.random() * Math.PI * 2, r = R + 5 + tierI * 2 + 1 + Math.random() * 0.6, h = 1.6 + tierI * 1.3 + 0.4;
+    const tierI = (Math.random() * 9) | 0, a = Math.random() * Math.PI * 2, r = R + 5 + tierI * 2 + 1 + Math.random() * 0.6, h = 1.6 + tierI * 1.3 - 0.05;
     const p = V(Math.cos(a) * r, Math.sin(a) * r, h);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + Math.PI / 2);
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-Math.cos(a), -Math.sin(a)));   // face the middle
+    const k = 0.88 + Math.random() * 0.22; s.set(k, k, k);
     m4.compose(p, q, s); crowd.setMatrixAt(i, m4); crowd.setColorAt(i, c.setHex(cols[(Math.random() * cols.length) | 0]));
+    const r2 = Math.random(); sil[i] = r2 < 0.55 ? 0 : r2 < 0.8 ? 1 : r2 < 0.92 ? 2 : 3;
   }
+  pg.setAttribute('aSil', new THREE.InstancedBufferAttribute(sil, 1));
   scene.add(crowd);
   // placard fans in the front rows
   const SIGNS = [['MAMA CHHAKKA!', '#ffe14a', '#111'], ['AMMU HI 👋', '#fff', '#e8323c'], ['4 6 4 6', '#111', '#ffe14a'], ['BOWLER BHAI\nBASAY JAO', '#ff3d6e', '#fff'], ['OUT HOILE\nBIYE NAI', '#6ee7ff', '#111'],
@@ -142,8 +164,11 @@ function buildStadium() {
     const a = (i + 0.5) / 4 * Math.PI * 2, r = R + 27;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 34, 8), new THREE.MeshStandardMaterial({ color: 0x8a96a6 }));
     pole.position.copy(V(Math.cos(a) * r, Math.sin(a) * r, 17)); scene.add(pole);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 0.8), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6c8, emissiveIntensity: 1.2 }));
+    const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6c8, emissiveIntensity: 1.2 }); lampMats.push(lm);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 0.8), lm);
     lamp.position.copy(V(Math.cos(a) * r, Math.sin(a) * r, 35)); lamp.lookAt(0, 0, 0); scene.add(lamp);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff1c4, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+    glow.position.copy(V(Math.cos(a) * (r - 1.5), Math.sin(a) * (r - 1.5), 35)); glow.scale.set(26, 26, 1); glows.push(glow); scene.add(glow);
   }
 }
 const crowdU = { uTime: { value: 0 }, uJump: { value: 0 } };
@@ -276,6 +301,7 @@ function camTargets(view, t) {
       const h = view.hero, sw = Math.sin(t * 0.5) * 1.6;
       tmpP.copy(V(h.x + 1.2 + sw, h.y - 7.5, 2.4)); tmpL.copy(V(h.x, h.y, 1.75)); return portrait ? 44 : 30;
     }
+    case 'sky': tmpP.copy(V(0, -30, 5)); tmpL.copy(V(0, 30, 21)); return portrait ? 62 : 46;   // looking up for fireworks
     case 'field': tmpP.copy(V(0, -62, 52)); tmpL.copy(V(0, 4, 0)); return portrait ? 62 : 44;
     case 'chase': {
       const b = view.chase.ball, d = view.chase.dir, far = Math.hypot(b.x - BAT.x, b.y - BAT.y);
@@ -335,7 +361,7 @@ export function render(view, t, dt) {
   else { guideLine.visible = false; bounceMark.visible = false; }
   if (view.target) { targetMark.visible = true; targetMark.position.copy(V(view.target.x, view.target.y, 0.03)); const p = 1 + Math.sin(t * 8) * 0.12; targetMark.scale.set(p, p, p); }
   else targetMark.visible = false;
-  animConfetti(dt); animCrowd(t); autoTune(dt);
+  animConfetti(dt); animCrowd(t); autoTune(dt); animExtras(t, dt, view);
   // camera
   const fov = camTargets(view, t);
   const k = 1 - Math.exp(-dt * (view.cam === 'chase' ? 3.5 : view.camSnap ? 50 : 3));
@@ -356,4 +382,220 @@ export function screenToGround(sx, sy) {
 }
 export function worldToScreen(x, y, z) {
   const v = V(x, y, z).project(camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H];
+}
+
+
+// ================= look: day / night, weather, pitch =================
+function glowTex() {
+  if (glowTex.t) return glowTex.t;
+  return (glowTex.t = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,240,200,.55)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }));
+}
+// crowd atlas: 4 cut-out people side by side (white shirt = tinted per instance; dark head/legs)
+function crowdAtlas() {
+  return canvasTex(256, 128, (g) => {
+    const person = (ox, kind) => {
+      g.save(); g.translate(ox, 0); g.lineJoin = 'round'; g.lineCap = 'round';
+      const skin = '#a0705a', pants = '#5a6270', ink = '#1a1a20';
+      // legs
+      g.fillStyle = pants; g.fillRect(21, 94, 10, 32); g.fillRect(33, 94, 10, 32);
+      // arms (drawn as thick strokes) under the shirt
+      g.strokeStyle = '#ffffff'; g.lineWidth = 12;
+      const arm = (sx, ex, ey) => { g.beginPath(); g.moveTo(sx, 52); g.lineTo(ex, ey); g.stroke(); g.fillStyle = skin; g.beginPath(); g.arc(ex, ey, 4.5, 0, 7); g.fill(); };
+      if (kind === 0) { arm(16, 12, 92); arm(48, 52, 92); }
+      if (kind === 1) { arm(16, 12, 92); arm(48, 58, 14); }
+      if (kind === 2) { arm(16, 12, 92); arm(48, 54, 22); g.fillStyle = ink; g.fillRect(53, 2, 3, 40); g.fillStyle = '#ffffff'; g.fillRect(56, 4, 7, 14); }
+      if (kind === 3) { arm(16, 6, 12); arm(48, 58, 12); }
+      // torso (white: takes the shirt colour)
+      g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(10, 50); g.quadraticCurveTo(32, 40, 54, 50); g.lineTo(50, 98); g.lineTo(14, 98); g.closePath(); g.fill();
+      g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke();
+      // head + hair
+      g.fillStyle = skin; g.beginPath(); g.arc(32, 31, 12, 0, 7); g.fill();
+      g.fillStyle = '#2a2220'; g.beginPath(); g.arc(32, 27, 12.5, Math.PI * 1.05, Math.PI * 1.95); g.fill();
+      g.restore();
+    };
+    for (let k = 0; k < 4; k++) person(k * 64, k);
+  });
+}
+function skyTex(top, mid, bot, stars) {
+  return canvasTex(256, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, top); gr.addColorStop(0.55, mid); gr.addColorStop(1, bot); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    if (stars) for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.7})`; const r = Math.random() < 0.9 ? 0.6 : 1.2; g.fillRect(Math.random() * w, Math.random() * h * 0.55, r, r); }
+  });
+}
+let SKY = null, rain = null, rainU = { uTime: { value: 0 } };
+let look = { night: false, weather: 'sunny', pitch: 'flat' }, lookTarget = null, cerem = 0, ceremTarget = 0;
+const LIGHT = {
+  day:      { hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0x222222 },
+  cloud:    { hemi: [0xd9e1ea, 0x55704a, 1.3], sun: [0xe2e8ef, 1.15], exp: 1.0, fog: 0xa9b4bf, sky: 'cloud', lamp: 1.6, glow: 0.12, board: 0x333333 },
+  night:    { hemi: [0x6a7fc4, 0x14200f, 0.42], sun: [0xeef3ff, 2.0], exp: 0.98, fog: 0x0a1230, sky: 'night', lamp: 4, glow: 0.9, board: 0x8a8a8a },
+  nightRain:{ hemi: [0x5f70a5, 0x121c10, 0.4], sun: [0xe2e9fb, 1.7], exp: 0.95, fog: 0x0c1226, sky: 'nightCloud', lamp: 4, glow: 0.8, board: 0x8a8a8a }
+};
+function buildExtras() {
+  SKY = { day: skyTexture(), cloud: skyTex('#7f8c99', '#aab4be', '#d4dae0'), night: skyTex('#02040e', '#0b1638', '#24345e', true), nightCloud: skyTex('#05070f', '#141b2e', '#2a3348') };
+  // rain: streaks that fall in the vertex shader (no per-frame CPU work)
+  const N = 1800, pos = new Float32Array(N * 6), top = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++) {
+    const x = (Math.random() - .5) * 110, y = (Math.random() - .5) * 110, z = Math.random() * 36;
+    pos.set([x, z, y, x + 0.06, z - 0.7, y], i * 6); top[i * 2] = top[i * 2 + 1] = z;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aTop', new THREE.BufferAttribute(top, 1));
+  const m = new THREE.LineBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.4, depthWrite: false });
+  // both ends of a streak move by the same amount, so a streak never stretches across the wrap
+  m.onBeforeCompile = sh => { sh.uniforms.uTime = rainU.uTime; sh.vertexShader = 'uniform float uTime; attribute float aTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += mod(aTop - uTime * 22.0, 36.0) + 0.8 - aTop;'); };
+  rain = new THREE.LineSegments(g, m); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+  buildScreen(); buildFireworks();
+}
+// c = { night, weather, pitch }
+export function setLook(c) {
+  look = { ...look, ...c };
+  if (pitchMat && c.pitch && c.pitch !== pitchMat.userData.type) { pitchMat.map.dispose(); pitchMat.map = pitchTexture(c.pitch); pitchMat.userData.type = c.pitch; pitchMat.needsUpdate = true; }
+  const wet = look.weather === 'overcast' || look.weather === 'drizzle';
+  lookTarget = look.night ? (look.weather === 'drizzle' ? LIGHT.nightRain : LIGHT.night) : wet ? LIGHT.cloud : LIGHT.day;
+  applyLight(cerem > 0.5 ? LIGHT.night : lookTarget);
+  rain.visible = look.weather === 'drizzle';
+}
+function applyLight(L) {
+  hemiRef.color.setHex(L.hemi[0]); hemiRef.groundColor.setHex(L.hemi[1]); hemiRef.intensity = L.hemi[2];
+  sunRef.color.setHex(L.sun[0]); sunRef.intensity = L.sun[1];
+  sunRef.position.copy(L === LIGHT.night || L === LIGHT.nightRain ? V(12, -18, 75) : V(-30, -20, 60));   // floodlights: from above
+  renderer.toneMappingExposure = L.exp; scene.fog.color.setHex(L.fog); scene.background = SKY[L.sky];
+  lampMats.forEach(m => { m.emissiveIntensity = L.lamp; });
+  glows.forEach(g => { g.material.opacity = L.glow; });
+  boardMatsRef.forEach(m => m.emissive.setHex(L.board));
+  document.body.classList.toggle('nightLook', L === LIGHT.night || L === LIGHT.nightRain);
+}
+// fireworks ceremony: lights go down (night look), then back to the match look
+export function ceremony(on) { ceremTarget = on ? 1 : 0; }
+
+// ================= giant screen (far end, behind the batter) =================
+let scr = null;
+function buildScreen() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(13, 6.5), mat);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(13.8, 7.2, 0.5), new THREE.MeshStandardMaterial({ color: 0x15181f, roughness: 0.6 }));
+  const yy = R + 6.5, z = 6.2;
+  frame.position.copy(V(0, yy + 0.3, z)); mesh.position.copy(V(0, yy, z)); mesh.lookAt(0, z, 0); frame.lookAt(0, z, 0);
+  for (const x of [-4.5, 4.5]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, z - 3.4, 0.5), frame.material); leg.position.copy(V(x, yy + 0.5, (z - 3.4) / 2)); scene.add(leg); }
+  scene.add(frame, mesh);
+  scr = { c, g: c.getContext('2d'), tex, msg: null, until: 0, score: 'SIXES!', sub: '', live: false, t: 0, drawn: '' };
+  drawScreen(0);
+}
+// big message (milestones, sixes, wickets…) for ttl seconds; otherwise the scoreboard
+export function screenShow(a, b, col, ttl = 4) { if (!scr) return; scr.msg = { a, b, col: col || '#ff3d6e' }; scr.until = scr.t + ttl; }
+export function screenScore(score, sub) { if (!scr) return; scr.score = score; scr.sub = sub || ''; }
+export function screenLive(on) { if (scr) scr.live = !!on; }   // while the ball is live it dims like a sightscreen
+function drawScreen(t) {
+  const { g, c } = scr, W2 = c.width, H2 = c.height;
+  const showMsg = scr.msg && t < scr.until;
+  const key = showMsg ? 'm' + scr.msg.a + scr.msg.b + (Math.floor(t * 4) % 2) : 's' + scr.score + scr.sub + scr.live;
+  if (key === scr.drawn) return; scr.drawn = key;
+  g.fillStyle = '#05070c'; g.fillRect(0, 0, W2, H2);
+  // LED grid
+  g.fillStyle = 'rgba(255,255,255,0.035)'; for (let x = 0; x < W2; x += 4) g.fillRect(x, 0, 1, H2); for (let y = 0; y < H2; y += 4) g.fillRect(0, y, W2, 1);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fit = (txt, max, px) => { let s = px; g.font = '900 ' + s + 'px Bangers, Impact, sans-serif'; while (g.measureText(txt).width > max && s > 18) { s -= 4; g.font = '900 ' + s + 'px Bangers, Impact, sans-serif'; } };
+  if (showMsg) {
+    const flash = Math.floor(t * 4) % 2;
+    g.fillStyle = scr.msg.col; g.fillRect(10, 10, W2 - 20, H2 - 20);
+    g.fillStyle = flash ? '#ffe14a' : '#ffffff'; fit(scr.msg.a, W2 - 50, 110); g.lineWidth = 8; g.strokeStyle = '#111'; g.strokeText(scr.msg.a, W2 / 2, H2 * 0.44); g.fillText(scr.msg.a, W2 / 2, H2 * 0.44);
+    if (scr.msg.b) { g.fillStyle = '#fff'; fit(scr.msg.b, W2 - 60, 40); g.strokeStyle = '#111'; g.lineWidth = 5; g.strokeText(scr.msg.b, W2 / 2, H2 * 0.8); g.fillText(scr.msg.b, W2 / 2, H2 * 0.8); }
+  } else {
+    const dim = scr.live ? 0.35 : 1;
+    g.globalAlpha = dim;
+    g.fillStyle = '#ffe14a'; fit(scr.score, W2 - 50, 120); g.fillText(scr.score, W2 / 2, H2 * 0.46);
+    g.fillStyle = '#6ee7ff'; fit(scr.sub, W2 - 60, 36); g.fillText(scr.sub, W2 / 2, H2 * 0.82);
+    g.globalAlpha = 1;
+  }
+  scr.tex.needsUpdate = true;
+}
+
+// ================= fireworks: rockets + the winner's name written in the sky =================
+let fw = null;
+function buildFireworks() {
+  const N = 2600, geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  const mat = new THREE.PointsMaterial({ size: 1.5, map: glowTex(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; scene.add(pts);
+  fw = { pts, N, P: [], rockets: [], t: 0, on: false, text: [] };
+  for (let i = 0; i < N; i++) fw.P.push({ life: 0 });
+}
+const FW_COLS = [0xffe14a, 0xff3d6e, 0x6ee7ff, 0x1fe05a, 0xffffff, 0xff9f1c, 0xb388ff];
+// text spelled with sparks, centred at sim (0, 34, 22), sized to fit the screen
+export function fireworksShow(text, secs = 6) {
+  if (!fw) return;
+  fw.on = true; fw.t = 0; fw.end = secs; fw.textAt = 1.0; fw.textDone = false; fw.txt = String(text || '').toUpperCase().slice(0, 18);
+  fw.nextRocket = 0; fw.pts.visible = true;
+}
+export function fireworksStop() { if (fw) { fw.on = false; } }
+function sparkle(x, y, z, vx, vy, vz, col, life, target) {
+  const p = fw.P.find(q => q.life <= 0); if (!p) return;
+  Object.assign(p, { x, y, z, vx, vy, vz, col, life, max: life, target: target || null });
+}
+function burst(x, y, z, n, colHex) {
+  const c = new THREE.Color(colHex);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = 9 + Math.random() * 5;
+    sparkle(x, y, z, Math.cos(th) * s * sp, u * sp, Math.sin(th) * s * sp, c, 1.4 + Math.random() * 0.8);
+  }
+}
+function spellText() {
+  const txt = fw.txt; if (!txt) return;
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = 360; cv.height = 64;
+  g.font = '900 54px Bangers, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(txt, 180, 34);
+  const d = g.getImageData(0, 0, 360, 64).data, pts = [];
+  let minX = 999, maxX = 0;
+  for (let y = 0; y < 64; y += 2) for (let x = 0; x < 360; x += 2) if (d[(y * 360 + x) * 4 + 3] > 128) { pts.push([x, y]); minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
+  if (!pts.length) return;
+  // fit the word inside the view: horizontal half-angle of the sky camera at the text distance
+  const dist = 62, hv = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), vis = 2 * dist * Math.tan(hv) * 0.86;
+  const wpx = maxX - minX + 2, sc = Math.min(0.2, vis / wpx), cx = (minX + maxX) / 2;
+  const step = Math.max(1, Math.ceil(pts.length / 1500));
+  const cols = [new THREE.Color(0xffe14a), new THREE.Color(0xff3d6e), new THREE.Color(0x6ee7ff)];
+  for (let i = 0; i < pts.length; i += step) {
+    const [px, py] = pts[i], tx = (px - cx) * sc, tz = 22 + (32 - py) * sc;
+    const col = cols[Math.floor((px - minX) / Math.max(1, wpx) * 3) % 3];
+    sparkle(0, 32, 22, 0, 0, 0, col.clone(), 3.6 + Math.random() * 0.4, { x: tx, y: 32, z: tz });
+  }
+  burst(0, 32, 22, 120, 0xffffff);
+}
+function animFireworks(dt) {
+  if (!fw || (!fw.on && !fw.pts.visible)) return;
+  if (fw.on) {
+    fw.t += dt;
+    if (fw.t > fw.nextRocket && fw.t < fw.end - 1) { fw.nextRocket = fw.t + 0.35 + Math.random() * 0.45; const a = (Math.random() - 0.5) * 1.6; fw.rockets.push({ x: Math.sin(a) * 40, y: 30 + Math.random() * 20, z: 2, vz: 26 + Math.random() * 6, col: FW_COLS[(Math.random() * FW_COLS.length) | 0] }); }
+    if (!fw.textDone && fw.t > fw.textAt) { fw.textDone = true; spellText(); }
+    if (fw.t > fw.end) fw.on = false;
+  }
+  for (let i = fw.rockets.length - 1; i >= 0; i--) {
+    const r = fw.rockets[i]; r.z += r.vz * dt; r.vz -= 12 * dt;
+    sparkle(r.x, r.y, r.z, (Math.random() - .5), (Math.random() - .5), -2, new THREE.Color(0xffd28a), 0.35);
+    if (r.vz < 6) { burst(r.x, r.y, r.z, 150, r.col); fw.rockets.splice(i, 1); }
+  }
+  const pos = fw.pts.geometry.attributes.position.array, colA = fw.pts.geometry.attributes.color.array;
+  let alive = 0;
+  fw.P.forEach((p, i) => {
+    if (p.life <= 0) { pos[i * 3 + 1] = -999; return; }
+    alive++; p.life -= dt;
+    if (p.target) {   // fly to its letter, hold and twinkle, then fall
+      const age = p.max - p.life;
+      if (age < 0.7) { const k = 1 - Math.exp(-dt * 7); p.x += (p.target.x - p.x) * k; p.y += (p.target.y - p.y) * k; p.z += (p.target.z - p.z) * k; }
+      else if (p.life < 0.9) { p.vz -= 6 * dt; p.z += p.vz * dt; }
+    } else { p.vz -= 5 * dt; p.vx *= 0.985; p.vy *= 0.985; p.vz *= 0.985; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
+    const f = Math.min(1, p.life / 0.6) * (p.target ? (1.3 + Math.random() * 0.6) : 1.4);
+    pos[i * 3] = p.x; pos[i * 3 + 1] = p.z; pos[i * 3 + 2] = p.y;
+    colA[i * 3] = p.col.r * f; colA[i * 3 + 1] = p.col.g * f; colA[i * 3 + 2] = p.col.b * f;
+  });
+  fw.pts.geometry.attributes.position.needsUpdate = true; fw.pts.geometry.attributes.color.needsUpdate = true;
+  if (!alive && !fw.on && !fw.rockets.length) fw.pts.visible = false;
+}
+function animExtras(t, dt, view) {
+  rainU.uTime.value = t;
+  if (scr) { scr.t = t; drawScreen(t); }
+  animFireworks(dt);
+  // ceremony lighting blend
+  const prev = cerem; cerem += (ceremTarget - cerem) * Math.min(1, dt * 1.6);
+  if ((prev <= 0.5) !== (cerem <= 0.5) && lookTarget) applyLight(cerem > 0.5 ? LIGHT.night : lookTarget);
 }

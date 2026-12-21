@@ -37,5 +37,11 @@ All players are fictional.
 - Quick Smash has a **1-over powerplay**; matches keep 2.
 - **Hall of Fame / Shame:** career badges (bronze/silver/gold) on this device, plus global boards. Run `supabase_v2.sql` once to enable the global hall, keep only the top 10 scores, and block rude names in the database.
 
+## Conditions, night mode & finale
+- Every match rolls a **pitch** (Flat Track 🛣️, Green Top 🌱, Dusty Turner 🌵, Uneven Bounce 🧱) and **weather** (Sunny, Overcast, Windy, Drizzle, Dew at night). They change swing, turn, bounce, timing windows, catching and wind drift. The pitch report shows on the toss screen; rooms use the host's roll.
+- **Time** setting on the menu: Auto (night after 6 pm on your clock), Day, Night, Mix. Night = floodlights on, dark sky.
+- Giant screen behind the far end shows the score, sixes, wickets and milestones.
+- End of match: the lights dim and fireworks spell the winner's name (Quick Smash: your score).
+
 ## Deploying
 Run `python3 tools/bump.py` before each commit. It stamps file links with a version so players get the new files instead of cached old ones.

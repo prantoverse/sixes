@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:wght@600;700;800&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2612202331">
+<link rel="stylesheet" href="style.css?v=2612220119">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -28,6 +28,7 @@
     <div class="r1"><span class="logo">6s</span><span id="sbTeam">YOU</span><span id="score">0-0</span></div>
     <div class="r2"><span>OVERS</span><b id="overs">0.0</b></div>
     <div class="r3" id="need">RUN RATE 0.00</div>
+    <div class="r4" id="condChip"></div>
     <div class="tags"><span id="pp">POWERPLAY</span><span id="fh">FREE HIT</span></div>
   </div>
   <div id="balls"></div>
@@ -52,6 +53,8 @@
   <div class="bh" id="bh"></div>
 </div>
 
+<div id="fwTitle" class="comic"></div>
+<div id="nightVig"></div>
 <!-- PAUSE / TIMEOUT (not an .overlay: it sits on top of everything) -->
 <div id="pauseScr" class="hide">
   <div class="card">
@@ -90,7 +93,7 @@
       <button class="btn pink" data-mode="room">CUSTOM ROOM<small>1v1 with a mate · room code</small></button>
       <button class="btn alt" id="openSquad">MY SQUAD</button><button class="btn alt" id="openHall">🏆 HALL OF FAME / SHAME</button>
     </div>
-    <button class="btn alt" id="assistMenu">Batting guide: ON</button><button class="btn alt" id="gfxBtn">Graphics: AUTO</button>
+    <button class="btn alt" id="assistMenu">Batting guide: ON</button><button class="btn alt" id="gfxBtn">Graphics: AUTO</button><button class="btn alt" id="todBtn">🕖 Time: AUTO</button>
     <div class="oversSel">Overs: <span data-ov="2">2</span><span data-ov="3">3</span><span data-ov="6" class="on">6</span></div>
     <div class="record" id="record"></div>
     <button class="btn blue" id="openHelp">❓ HOW TO PLAY</button>
@@ -263,6 +266,7 @@
     <div class="tag comic big2" id="tossTitle">TOSS</div>
     <div class="coinWrap"><div class="coin" id="coin"><div class="face h">H</div><div class="face t">T</div></div></div>
     <div class="sub" id="tossText"></div>
+    <div id="pitchRep"></div>
     <div id="tossCall"><button class="btn" id="callH">HEADS</button><button class="btn blue" id="callT">TAILS</button></div>
     <div id="tossBtns"><button class="btn" id="tossBat">BAT</button><button class="btn blue" id="tossBowl">BOWL</button></div>
     <button class="btn alt" id="tossGo">LET'S GO</button>
@@ -323,7 +327,7 @@
   </div>
 </div>
 
-<script src="config.js?v=2612202331"></script>
-<script type="module" src="js/main.js?v=2612202331"></script>
+<script src="config.js?v=2612220119"></script>
+<script type="module" src="js/main.js?v=2612220119"></script>
 </body>
 </html>
