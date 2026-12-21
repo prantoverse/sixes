@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612220125';
-import { Player, OUTLINE } from './players.js?v=2612220125';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612220138';
+import { Player, OUTLINE } from './players.js?v=2612220138';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -124,9 +124,11 @@ function buildStands() {
   const count = 8000;   // allocated for Ultra; lower tiers draw fewer
   // crowd bounce runs on the GPU (vertex shader), not 9000 matrix updates per frame on the CPU
   // 2D cut-out people (one texture atlas: standing, waving, flag, arms up); shirts tinted per person
-  const crowdMat = new THREE.MeshLambertMaterial({ map: crowdAtlas(), alphaTest: 0.3, side: THREE.DoubleSide });
+  // unlit: every fan is evenly visible whichever way the sun is; brightness follows day / cloud / night
+  const crowdMat = new THREE.MeshBasicMaterial({ map: crowdAtlas(), alphaTest: 0.3, side: THREE.DoubleSide });
   crowdMat.onBeforeCompile = sh => {
-    sh.uniforms.uTime = crowdU.uTime; sh.uniforms.uJump = crowdU.uJump;
+    sh.uniforms.uTime = crowdU.uTime; sh.uniforms.uJump = crowdU.uJump; sh.uniforms.uLight = crowdU.uLight;
+    sh.fragmentShader = 'uniform float uLight;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= uLight;');
     sh.vertexShader = 'uniform float uTime; uniform float uJump; attribute float aSil;\n' + sh.vertexShader
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float sil = aSil; if (uJump > 0.35 && mod(float(gl_InstanceID), 3.0) < 2.0) sil = 3.0;\n  vMapUv.x = (vMapUv.x + sil) / 4.0;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += max(0.0, sin(uTime * 14.0 + float(gl_InstanceID) * 1.7)) * 0.35 * uJump;');
@@ -171,7 +173,7 @@ function buildStands() {
     glow.position.copy(V(Math.cos(a) * (r - 1.5), Math.sin(a) * (r - 1.5), 35)); glow.scale.set(26, 26, 1); glows.push(glow); scene.add(glow);
   }
 }
-const crowdU = { uTime: { value: 0 }, uJump: { value: 0 } };
+const crowdU = { uTime: { value: 0 }, uJump: { value: 0 }, uLight: { value: 0.82 } };
 export function crowdCheer(power = 1) { crowdU.uJump.value = Math.max(crowdU.uJump.value, power); }
 function animCrowd(t) {
   crowdU.uTime.value = t; crowdU.uJump.value *= 0.985;
@@ -428,10 +430,10 @@ function skyTex(top, mid, bot, stars) {
 let fxBudget = 1, SKY = null, rain = null, rainU = { uTime: { value: 0 } };
 let look = { night: false, weather: 'sunny', pitch: 'flat' }, lookTarget = null, cerem = 0, ceremTarget = 0;
 const LIGHT = {
-  day:      { hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0x222222 },
-  cloud:    { hemi: [0xd9e1ea, 0x55704a, 1.3], sun: [0xe2e8ef, 1.15], exp: 1.0, fog: 0xa9b4bf, sky: 'cloud', lamp: 1.6, glow: 0.12, board: 0x333333 },
-  night:    { hemi: [0x6a7fc4, 0x14200f, 0.42], sun: [0xeef3ff, 2.0], exp: 0.98, fog: 0x0a1230, sky: 'night', lamp: 4, glow: 0.9, board: 0x8a8a8a },
-  nightRain:{ hemi: [0x5f70a5, 0x121c10, 0.4], sun: [0xe2e9fb, 1.7], exp: 0.95, fog: 0x0c1226, sky: 'nightCloud', lamp: 4, glow: 0.8, board: 0x8a8a8a }
+  day:      { crowd: 0.82, hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0x222222 },
+  cloud:    { crowd: 0.68, hemi: [0xd9e1ea, 0x55704a, 1.3], sun: [0xe2e8ef, 1.15], exp: 1.0, fog: 0xa9b4bf, sky: 'cloud', lamp: 1.6, glow: 0.12, board: 0x333333 },
+  night:    { crowd: 0.62, hemi: [0x6a7fc4, 0x14200f, 0.42], sun: [0xeef3ff, 2.0], exp: 0.98, fog: 0x0a1230, sky: 'night', lamp: 4, glow: 0.9, board: 0x8a8a8a },
+  nightRain:{ crowd: 0.55, hemi: [0x5f70a5, 0x121c10, 0.4], sun: [0xe2e9fb, 1.7], exp: 0.95, fog: 0x0c1226, sky: 'nightCloud', lamp: 4, glow: 0.8, board: 0x8a8a8a }
 };
 function buildExtras() {
   SKY = { day: skyTexture(), cloud: skyTex('#7f8c99', '#aab4be', '#d4dae0'), night: skyTex('#02040e', '#0b1638', '#24345e', true), nightCloud: skyTex('#05070f', '#141b2e', '#2a3348') };
@@ -465,6 +467,7 @@ function applyLight(L) {
   lampMats.forEach(m => { m.emissiveIntensity = L.lamp; });
   glows.forEach(g => { g.material.opacity = L.glow; });
   boardMatsRef.forEach(m => m.emissive.setHex(L.board));
+  crowdU.uLight.value = L.crowd;
   document.body.classList.toggle('nightLook', L === LIGHT.night || L === LIGHT.nightRain);
 }
 // fireworks ceremony: lights go down (night look), then back to the match look
