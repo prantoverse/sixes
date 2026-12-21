@@ -1,9 +1,9 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612220119';
-import * as SIM from './sim.js?v=2612220119';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612220119';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612220119';
-import { joinRoom, makeCode } from './net.js?v=2612220119';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612220125';
+import * as SIM from './sim.js?v=2612220125';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612220125';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612220125';
+import { joinRoom, makeCode } from './net.js?v=2612220125';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -1067,7 +1067,7 @@ function botLevel() { const sq = squadOf(profile); const avg = sq.reduce((s, p) 
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   audioUnlock();
   const mode = b.dataset.mode;
-  openSquad({ match: true, done: sq => startMode(mode, sq) });
+  openSquad({ match: true, done: sq => openMatchSettings(mode, () => startMode(mode, sq)) });
 });
 // ---------- batting order before every match ----------
 function chooseOrder(sq, done) {
@@ -1110,6 +1110,35 @@ function pitchReportHTML(c) {
     '<div class="prRow"><b>' + p.icon + ' ' + p.name + '</b><span>' + p.line + '</span></div>' +
     '<div class="prRow"><b>' + w.icon + ' ' + w.name + (c.weather === 'windy' ? ' ' + windKmh(c) + ' km/h' : '') + '</b><span>' + w.line + '</span></div>';
 }
+// ---------- match settings screen (Cricket 07 style): pitch, weather, time; 🎲 = random ----------
+const condPref = () => profile.cond || { pitch: 'random', weather: 'random' };
+function openMatchSettings(mode, go) {
+  const pref = { ...condPref(), tod: profile.tod || 'auto' };
+  const row = (key, opts) => '<div class="msRow"><b>' + ({ pitch: 'PITCH', weather: 'WEATHER', tod: 'TIME OF DAY' }[key]) + '</b><div class="msOpts" data-k="' + key + '">' +
+    opts.map(([v, label]) => '<span data-v="' + v + '" class="' + (pref[key] === v ? 'on' : '') + '">' + label + '</span>').join('') + '</div></div>';
+  $('msBody').innerHTML =
+    row('pitch', [['random', '🎲 Random'], ...Object.entries(SIM.PITCHES).map(([k, p]) => [k, p.icon + ' ' + p.name])]) +
+    row('weather', [['random', '🎲 Random'], ...Object.entries(SIM.WEATHERS).map(([k, w]) => [k, w.icon + ' ' + w.name + (w.night ? ' (night)' : '')])]) +
+    row('tod', [['auto', '🕖 Auto'], ['day', '🌞 Day'], ['night', '🌙 Night'], ['mix', '🎲 Random']]);
+  const info = () => {
+    const p = SIM.PITCHES[pref.pitch], w = SIM.WEATHERS[pref.weather];
+    $('msInfo').innerHTML = (p ? '<div>' + p.icon + ' ' + p.line + '</div>' : '<div>🎲 Pitch is a surprise.</div>') + (w ? '<div>' + w.icon + ' ' + w.line + '</div>' : '<div>🎲 Weather is a surprise.</div>');
+  };
+  $('msBody').querySelectorAll('.msOpts span').forEach(sp => sp.onclick = () => {
+    const k = sp.parentNode.dataset.k; pref[k] = sp.dataset.v;
+    sp.parentNode.querySelectorAll('span').forEach(x => x.classList.toggle('on', x === sp));
+    if (k === 'weather' && pref.weather === 'dew' && pref.tod === 'day') { pref.tod = 'night'; $('msBody').querySelectorAll('[data-k="tod"] span').forEach(x => x.classList.toggle('on', x.dataset.v === 'night')); }
+    info();
+  });
+  info();
+  $('msNote').textContent = mode === 'room' ? 'Online rooms use the host\'s settings.' : '';
+  $('msGo').onclick = () => {
+    profile.cond = { pitch: pref.pitch, weather: pref.weather }; profile.tod = pref.tod; saveProfile(profile);
+    $('todBtn').textContent = TOD_LABEL[profile.tod]; go();
+  };
+  $('msBack').onclick = () => { show('menu'); refreshMenu(); };
+  show('matchSet');
+}
 const windKmh = c => Math.round(Math.hypot(c.wind.x, c.wind.y) * 3.6);
 function updateCondChip() {
   if (!M) return;
@@ -1120,7 +1149,7 @@ function updateCondChip() {
 }
 function startMode(mode, sq) {
   const myName = profile.name || 'You';
-  pendingCond = mode === 'room' ? null : SIM.rollConditions(isNight());
+  pendingCond = mode === 'room' ? null : SIM.rollConditions(isNight(), condPref());
   $('pitchRep').innerHTML = pendingCond ? pitchReportHTML(pendingCond) : '';
   if (mode === 'smash') startMatch('smash', [team(myName, sq, 'human', 0), team('Bot XI', botSquad(botLevel()), 'bot', 1)], 0, oversSetting);
   if (mode === 'bot') {
@@ -1272,7 +1301,7 @@ async function enterRoom(code, host) {
     if (room.host && !room.tossed) {
       // host flips the coin; the guest calls it, like a visiting captain
       room.tossed = true;
-      room.cond = SIM.rollConditions(isNight()); pendingCond = room.cond; $('pitchRep').innerHTML = pitchReportHTML(room.cond);
+      room.cond = SIM.rollConditions(isNight(), condPref()); pendingCond = room.cond; $('pitchRep').innerHTML = pitchReportHTML(room.cond);
       room.send('toss', { coin: Math.random() < 0.5 ? 'H' : 'T', cond: room.cond });
       coinToss(d.name + ' is calling…', false);
     }
@@ -1657,4 +1686,4 @@ addEventListener('keydown', e => {
   hp.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
   hp.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 50) helpGo(helpPage + (dx < 0 ? 1 : -1)); }); }
 // first visit: show it once the device check is done
-{ const t = setInterval(() => { if (!profile.seenHelp && !$('loadScr').classList.contains('show') && !M) { clearInterval(t); openHelp(0); } else if (profile.seenHelp) clearInterval(t); }, 500); }
+{ const t = setInterval(() => { if (!profile.seenHelp && !$('loadScr').classList.contains('show') && !M && $('menu').classList.contains('show')) { clearInterval(t); openHelp(0); } else if (profile.seenHelp) clearInterval(t); }, 500); }

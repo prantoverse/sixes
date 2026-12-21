@@ -1,5 +1,5 @@
 // Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
-import { fx } from './data.js?v=2612220119';
+import { fx } from './data.js?v=2612220125';
 
 export const R = 38, RING = 17, G = 9.81;   // small 6-a-side ground; RING = inner-circle radius around each set of stumps
 // the inner ring is a 'stadium' shape: semicircles round each end's stumps joined by straight lines
@@ -42,9 +42,11 @@ export const WEATHERS = {
   drizzle:  { name: 'DRIZZLE', icon: '🌦️', line: 'Light rain. Skiddy bounce, slippery hands.', skid: 0.1, catchPen: 0.06 }
 };
 export const COND = { pitch: 'flat', weather: 'sunny', night: false, wind: { x: 0, y: 0 } };
-export function rollConditions(night) {
+// pref = { pitch, weather }: a key picks it, 'random' (or missing) rolls it. Dew forces a night match.
+export function rollConditions(night, pref = {}) {
   const ws = Object.keys(WEATHERS).filter(k => !WEATHERS[k].night || night);
-  const c = { pitch: pick(Object.keys(PITCHES)), weather: pick(ws), night: !!night, wind: { x: 0, y: 0 } };
+  const weather = WEATHERS[pref.weather] ? pref.weather : pick(ws);
+  const c = { pitch: PITCHES[pref.pitch] ? pref.pitch : pick(Object.keys(PITCHES)), weather, night: !!night || !!WEATHERS[weather].night, wind: { x: 0, y: 0 } };
   if (c.weather === 'windy') { const a = Math.random() * Math.PI * 2, m = rand(2.2, 4); c.wind = { x: Math.cos(a) * m, y: Math.sin(a) * m }; }
   return c;
 }

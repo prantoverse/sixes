@@ -39,6 +39,7 @@ All players are fictional.
 
 ## Conditions, night mode & finale
 - Every match rolls a **pitch** (Flat Track 🛣️, Green Top 🌱, Dusty Turner 🌵, Uneven Bounce 🧱) and **weather** (Sunny, Overcast, Windy, Drizzle, Dew at night). They change swing, turn, bounce, timing windows, catching and wind drift. The pitch report shows on the toss screen; rooms use the host's roll.
+- **Match settings** after picking your squad: choose pitch, weather and time of day (🎲 random for any). Rooms use the host's.
 - **Time** setting on the menu: Auto (night after 6 pm on your clock), Day, Night, Mix. Night = floodlights on, dark sky.
 - Giant screen behind the far end shows the score, sixes, wickets and milestones.
 - End of match: the lights dim and fireworks spell the winner's name (Quick Smash: your score).

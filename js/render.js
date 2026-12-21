@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612220119';
-import { Player, OUTLINE } from './players.js?v=2612220119';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612220125';
+import { Player, OUTLINE } from './players.js?v=2612220125';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -193,6 +193,9 @@ export function setQuality(q) {
     if (sunRef.shadow.mapSize.x !== ms) { sunRef.shadow.mapSize.set(ms, ms); if (sunRef.shadow.map) { sunRef.shadow.map.dispose(); sunRef.shadow.map = null; } }
   }
   if (crowd) crowd.count = { ultra: 8000, high: 5000, medium: 4000, low: 2200 }[q];
+  // new effects scale with the tier too: fewer rain streaks and fireworks sparks on weaker devices
+  if (rain) rain.geometry.setDrawRange(0, 2 * { ultra: 1800, high: 1400, medium: 900, low: 500 }[q]);
+  fxBudget = { ultra: 1, high: 0.8, medium: 0.55, low: 0.35 }[q];
   for (const m of lineMats) m.resolution.set(W, H);
 }
 export const getQuality = () => quality;
@@ -422,7 +425,7 @@ function skyTex(top, mid, bot, stars) {
     if (stars) for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.7})`; const r = Math.random() < 0.9 ? 0.6 : 1.2; g.fillRect(Math.random() * w, Math.random() * h * 0.55, r, r); }
   });
 }
-let SKY = null, rain = null, rainU = { uTime: { value: 0 } };
+let fxBudget = 1, SKY = null, rain = null, rainU = { uTime: { value: 0 } };
 let look = { night: false, weather: 'sunny', pitch: 'flat' }, lookTarget = null, cerem = 0, ceremTarget = 0;
 const LIGHT = {
   day:      { hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0x222222 },
@@ -522,6 +525,7 @@ function buildFireworks() {
   fw = { pts, N, P: [], rockets: [], t: 0, on: false, text: [] };
   for (let i = 0; i < N; i++) fw.P.push({ life: 0 });
 }
+const ROCKET_COL = new THREE.Color(0xffd28a);
 const FW_COLS = [0xffe14a, 0xff3d6e, 0x6ee7ff, 0x1fe05a, 0xffffff, 0xff9f1c, 0xb388ff];
 // text spelled with sparks, centred at sim (0, 34, 22), sized to fit the screen
 export function fireworksShow(text, secs = 6) {
@@ -535,7 +539,7 @@ function sparkle(x, y, z, vx, vy, vz, col, life, target) {
   Object.assign(p, { x, y, z, vx, vy, vz, col, life, max: life, target: target || null });
 }
 function burst(x, y, z, n, colHex) {
-  const c = new THREE.Color(colHex);
+  const c = new THREE.Color(colHex); n = Math.round(n * fxBudget);
   for (let i = 0; i < n; i++) {
     const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = 9 + Math.random() * 5;
     sparkle(x, y, z, Math.cos(th) * s * sp, u * sp, Math.sin(th) * s * sp, c, 1.4 + Math.random() * 0.8);
@@ -552,7 +556,7 @@ function spellText() {
   // fit the word inside the view: horizontal half-angle of the sky camera at the text distance
   const dist = 62, hv = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), vis = 2 * dist * Math.tan(hv) * 0.86;
   const wpx = maxX - minX + 2, sc = Math.min(0.2, vis / wpx), cx = (minX + maxX) / 2;
-  const step = Math.max(1, Math.ceil(pts.length / 1500));
+  const step = Math.max(1, Math.ceil(pts.length / (1500 * Math.max(0.5, fxBudget))));
   const cols = [new THREE.Color(0xffe14a), new THREE.Color(0xff3d6e), new THREE.Color(0x6ee7ff)];
   for (let i = 0; i < pts.length; i += step) {
     const [px, py] = pts[i], tx = (px - cx) * sc, tz = 22 + (32 - py) * sc;
@@ -571,7 +575,7 @@ function animFireworks(dt) {
   }
   for (let i = fw.rockets.length - 1; i >= 0; i--) {
     const r = fw.rockets[i]; r.z += r.vz * dt; r.vz -= 12 * dt;
-    sparkle(r.x, r.y, r.z, (Math.random() - .5), (Math.random() - .5), -2, new THREE.Color(0xffd28a), 0.35);
+    if (Math.random() < fxBudget) sparkle(r.x, r.y, r.z, (Math.random() - .5), (Math.random() - .5), -2, ROCKET_COL, 0.35);
     if (r.vz < 6) { burst(r.x, r.y, r.z, 150, r.col); fw.rockets.splice(i, 1); }
   }
   const pos = fw.pts.geometry.attributes.position.array, colA = fw.pts.geometry.attributes.color.array;
