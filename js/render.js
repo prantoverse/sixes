@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612220138';
-import { Player, OUTLINE } from './players.js?v=2612220138';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612220145';
+import { Player, OUTLINE } from './players.js?v=2612220145';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -127,11 +127,12 @@ function buildStands() {
   // unlit: every fan is evenly visible whichever way the sun is; brightness follows day / cloud / night
   const crowdMat = new THREE.MeshBasicMaterial({ map: crowdAtlas(), alphaTest: 0.3, side: THREE.DoubleSide });
   crowdMat.onBeforeCompile = sh => {
-    sh.uniforms.uTime = crowdU.uTime; sh.uniforms.uJump = crowdU.uJump; sh.uniforms.uLight = crowdU.uLight;
-    sh.fragmentShader = 'uniform float uLight;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= uLight;');
-    sh.vertexShader = 'uniform float uTime; uniform float uJump; attribute float aSil;\n' + sh.vertexShader
+    sh.uniforms.uTime = crowdU.uTime; sh.uniforms.uJump = crowdU.uJump; sh.uniforms.uLight = crowdU.uLight; sh.uniforms.uSun = crowdU.uSun; sh.uniforms.uSunAmt = crowdU.uSunAmt;
+    // the sun still shapes the crowd (sunny side brighter), but wrapped so the far side never goes dark
+    sh.fragmentShader = 'uniform float uLight; varying float vShade;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= uLight * vShade;');
+    sh.vertexShader = 'uniform float uTime; uniform float uJump; uniform vec3 uSun; uniform float uSunAmt; attribute float aSil; varying float vShade;\n' + sh.vertexShader
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float sil = aSil; if (uJump > 0.35 && mod(float(gl_InstanceID), 3.0) < 2.0) sil = 3.0;\n  vMapUv.x = (vMapUv.x + sil) / 4.0;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += max(0.0, sin(uTime * 14.0 + float(gl_InstanceID) * 1.7)) * 0.35 * uJump;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += max(0.0, sin(uTime * 14.0 + float(gl_InstanceID) * 1.7)) * 0.35 * uJump;\n  vec3 fN = normalize((instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);\n  float wrap = dot(fN, uSun) * 0.5 + 0.5;\n  vShade = mix(1.0, 0.78 + 0.42 * wrap, uSunAmt) * (0.97 + 0.06 * fract(float(gl_InstanceID) * 0.618));');
   };
   crowdMat.customProgramCacheKey = () => 'crowdSil';
   const pg = new THREE.PlaneGeometry(0.95, 1.75); pg.translate(0, 0.86, 0);
@@ -173,7 +174,7 @@ function buildStands() {
     glow.position.copy(V(Math.cos(a) * (r - 1.5), Math.sin(a) * (r - 1.5), 35)); glow.scale.set(26, 26, 1); glows.push(glow); scene.add(glow);
   }
 }
-const crowdU = { uTime: { value: 0 }, uJump: { value: 0 }, uLight: { value: 0.82 } };
+const crowdU = { uTime: { value: 0 }, uJump: { value: 0 }, uLight: { value: 0.9 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunAmt: { value: 1 } };
 export function crowdCheer(power = 1) { crowdU.uJump.value = Math.max(crowdU.uJump.value, power); }
 function animCrowd(t) {
   crowdU.uTime.value = t; crowdU.uJump.value *= 0.985;
@@ -430,10 +431,10 @@ function skyTex(top, mid, bot, stars) {
 let fxBudget = 1, SKY = null, rain = null, rainU = { uTime: { value: 0 } };
 let look = { night: false, weather: 'sunny', pitch: 'flat' }, lookTarget = null, cerem = 0, ceremTarget = 0;
 const LIGHT = {
-  day:      { crowd: 0.82, hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0x222222 },
-  cloud:    { crowd: 0.68, hemi: [0xd9e1ea, 0x55704a, 1.3], sun: [0xe2e8ef, 1.15], exp: 1.0, fog: 0xa9b4bf, sky: 'cloud', lamp: 1.6, glow: 0.12, board: 0x333333 },
-  night:    { crowd: 0.62, hemi: [0x6a7fc4, 0x14200f, 0.42], sun: [0xeef3ff, 2.0], exp: 0.98, fog: 0x0a1230, sky: 'night', lamp: 4, glow: 0.9, board: 0x8a8a8a },
-  nightRain:{ crowd: 0.55, hemi: [0x5f70a5, 0x121c10, 0.4], sun: [0xe2e9fb, 1.7], exp: 0.95, fog: 0x0c1226, sky: 'nightCloud', lamp: 4, glow: 0.8, board: 0x8a8a8a }
+  day:      { crowd: 0.9, sunAmt: 1, hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0x222222 },
+  cloud:    { crowd: 0.72, sunAmt: 0.35, hemi: [0xd9e1ea, 0x55704a, 1.3], sun: [0xe2e8ef, 1.15], exp: 1.0, fog: 0xa9b4bf, sky: 'cloud', lamp: 1.6, glow: 0.12, board: 0x333333 },
+  night:    { crowd: 0.64, sunAmt: 0.2, hemi: [0x6a7fc4, 0x14200f, 0.42], sun: [0xeef3ff, 2.0], exp: 0.98, fog: 0x0a1230, sky: 'night', lamp: 4, glow: 0.9, board: 0x8a8a8a },
+  nightRain:{ crowd: 0.56, sunAmt: 0.15, hemi: [0x5f70a5, 0x121c10, 0.4], sun: [0xe2e9fb, 1.7], exp: 0.95, fog: 0x0c1226, sky: 'nightCloud', lamp: 4, glow: 0.8, board: 0x8a8a8a }
 };
 function buildExtras() {
   SKY = { day: skyTexture(), cloud: skyTex('#7f8c99', '#aab4be', '#d4dae0'), night: skyTex('#02040e', '#0b1638', '#24345e', true), nightCloud: skyTex('#05070f', '#141b2e', '#2a3348') };
@@ -467,7 +468,8 @@ function applyLight(L) {
   lampMats.forEach(m => { m.emissiveIntensity = L.lamp; });
   glows.forEach(g => { g.material.opacity = L.glow; });
   boardMatsRef.forEach(m => m.emissive.setHex(L.board));
-  crowdU.uLight.value = L.crowd;
+  crowdU.uLight.value = L.crowd; crowdU.uSunAmt.value = L.sunAmt;
+  crowdU.uSun.value.copy(sunRef.position).sub(sunRef.target.position).normalize();
   document.body.classList.toggle('nightLook', L === LIGHT.night || L === LIGHT.nightRain);
 }
 // fireworks ceremony: lights go down (night look), then back to the match look
@@ -557,12 +559,13 @@ function spellText() {
   for (let y = 0; y < 64; y += 2) for (let x = 0; x < 360; x += 2) if (d[(y * 360 + x) * 4 + 3] > 128) { pts.push([x, y]); minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
   if (!pts.length) return;
   // fit the word inside the view: horizontal half-angle of the sky camera at the text distance
-  const dist = 62, hv = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), vis = 2 * dist * Math.tan(hv) * 0.86;
+  const skyFov = W / H < 0.75 ? 62 : 46;   // size for the sky camera's final framing, not the zoom it's coming from
+  const dist = 62, hv = Math.atan(Math.tan(skyFov * Math.PI / 360) * (W / H)), vis = 2 * dist * Math.tan(hv) * 0.8;
   const wpx = maxX - minX + 2, sc = Math.min(0.2, vis / wpx), cx = (minX + maxX) / 2;
   const step = Math.max(1, Math.ceil(pts.length / (1500 * Math.max(0.5, fxBudget))));
   const cols = [new THREE.Color(0xffe14a), new THREE.Color(0xff3d6e), new THREE.Color(0x6ee7ff)];
   for (let i = 0; i < pts.length; i += step) {
-    const [px, py] = pts[i], tx = (px - cx) * sc, tz = 22 + (32 - py) * sc;
+    const [px, py] = pts[i], tx = -(px - cx) * sc, tz = 22 + (32 - py) * sc;   // sky cam looks along +y: screen-right is -x
     const col = cols[Math.floor((px - minX) / Math.max(1, wpx) * 3) % 3];
     sparkle(0, 32, 22, 0, 0, 0, col.clone(), 3.6 + Math.random() * 0.4, { x: tx, y: 32, z: tz });
   }
