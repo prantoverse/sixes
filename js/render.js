@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612231133';
-import { Player, OUTLINE } from './players.js?v=2612231133';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612231134';
+import { Player, OUTLINE } from './players.js?v=2612231134';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
