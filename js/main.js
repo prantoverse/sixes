@@ -1,10 +1,10 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612231134';
-import * as SIM from './sim.js?v=2612231134';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612231134';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612231134';
-import { joinRoom, makeCode } from './net.js?v=2612231134';
-import { initTracking, track } from './track.js?v=2612231134';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612232253';
+import * as SIM from './sim.js?v=2612232253';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612232253';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612232253';
+import { joinRoom, makeCode } from './net.js?v=2612232253';
+import { initTracking, track } from './track.js?v=2612232253';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -114,7 +114,11 @@ function eligibleBowlers(I) {
 function botPickBowler(I) {
   const t = M.teams[I.bowl]; let el = eligibleBowlers(I);
   if (!el.length) el = t.players.map((p, i) => i).filter(i => canBowl(t.players[i]) && i !== I.lastBowler);
-  el.sort((a, b) => (t.players[b].s.BWL + t.players[b].s.ACC) - (t.players[a].s.BWL + t.players[a].s.ACC));
+  // reads the conditions: spin on a turner (more as it wears), pace on a green top or under cloud; dew hurts spinners
+  const c = SIM.COND, cfit = p => p.style === 'spin' ? (c.pitch === 'dusty' ? 22 + 20 * c.wear : 0) - (c.pitch === 'green' || c.weather === 'overcast' ? 12 : 0) - SIM.dewLevel() * 15
+                                   : p.style === 'pace' ? (c.pitch === 'green' ? 20 - 10 * c.wear : 0) + (c.weather === 'overcast' ? 15 : 0) + (c.pitch === 'cracked' ? 8 : 0) : 0;
+  const score = i => t.players[i].s.BWL + t.players[i].s.ACC + cfit(t.players[i]);
+  el.sort((a, b) => score(b) - score(a));
   // keep the best one for the last over if possible
   return el[0];
 }
@@ -126,6 +130,7 @@ function startOver() {
 }
 function beginOver(homes) {
   const I = cur();
+  updateWear();
   const keep = I.customField && I.homes && I.homes.filter(SIM.isOutside).length <= SIM.maxOutside(fo(I.over));
   I.homes = homes || (keep ? I.homes : SIM.makeField(fo(I.over), I.hist));
   placeFielders(I);
@@ -530,6 +535,7 @@ function needInfo() {
 }
 function deliveryUpdate(dt) {
   const I = cur(), f = fielders[5];
+  if (D && !D.bounced && st >= D.t1) { D.bounced = true; onBounce(D); }
   f.e = 0.5 + st * 2; f.pose = st < 0.25 ? 'bowl' : 'run'; f.y = lerp(f.y, -7.5, 1 - Math.exp(-dt * 2)); if (st > 0.6) { f.pose = 'idle'; f.face = null; }
   const side = batTeam().side;
   // bot batter
@@ -1111,7 +1117,17 @@ function pitchReportHTML(c) {
   const { p, w } = condText(c);
   return '<div class="prHead">📋 PITCH REPORT ' + (c.night ? '· 🌙 NIGHT MATCH' : '· 🌞 DAY MATCH') + '</div>' +
     '<div class="prRow"><b>' + p.icon + ' ' + p.name + '</b><span>' + p.line + '</span></div>' +
-    '<div class="prRow"><b>' + w.icon + ' ' + w.name + (c.weather === 'windy' ? ' ' + windKmh(c) + ' km/h' : '') + '</b><span>' + w.line + '</span></div>';
+    '<div class="prRow"><b>' + w.icon + ' ' + w.name + (c.weather === 'windy' ? ' ' + windKmh(c) + ' km/h' : '') + '</b><span>' + w.line + '</span></div>' +
+    ((p.tip || w.tip || c.night) ? '<div class="prRow prTip"><span>💡 ' + [p.tip, w.tip, c.night && c.weather !== 'dew' ? 'Dew may settle late in the night: easier to bat second.' : ''].filter(Boolean).join(' ') + '</span></div>' : '');
+}
+// bot's toss call reads the pitch report: worn turners/cracks → bat first; green, clouds, dew → bowl first
+function botTossBat(c) {
+  const lean = { dusty: 0.85, cracked: 0.8, flat: 0.65, green: 0.2 }[c.pitch] ?? 0.5;
+  let p = lean; if (c.weather === 'overcast') p -= 0.25; if (c.weather === 'dew') p -= 0.45; else if (c.night) p -= 0.2;
+  const bat = Math.random() < clamp(p, 0.08, 0.92);
+  const why = bat ? ({ dusty: 'it will turn square later', cracked: 'the cracks will open up', flat: 'runs on the board on a road' }[c.pitch] || 'set a target')
+                  : (c.weather === 'dew' || c.night ? 'chasing under lights with dew' : c.pitch === 'green' ? 'grass on it, use the new ball' : c.weather === 'overcast' ? 'the clouds will swing it' : 'chase it down');
+  return { bat, why };
 }
 // ---------- match settings screen (Cricket 07 style): pitch, weather, time; 🎲 = random ----------
 const condPref = () => profile.cond || { pitch: 'random', weather: 'random' };
@@ -1149,7 +1165,41 @@ function updateCondChip() {
   const { p, w } = condText(M.cond);
   let wind = '';
   if (M.cond.weather === 'windy') { const deg = Math.atan2(-M.cond.wind.x, M.cond.wind.y) * 180 / Math.PI; wind = ' <i class="windA" style="transform:rotate(' + deg.toFixed(0) + 'deg)">↑</i> ' + windKmh(M.cond); }
-  $('condChip').innerHTML = p.icon + ' ' + p.name + ' · ' + w.icon + wind;
+  const wear = SIM.COND.wear || 0, dew = SIM.dewLevel();
+  const state_ = M.cond.pitch === 'dusty' && wear > 0.35 ? ' · <b>TURNING ' + (wear > 0.7 ? 'SQUARE' : 'MORE') + '</b>' : M.cond.pitch === 'cracked' && wear > 0.4 ? ' · <b>CRACKS OPENING</b>' :
+    M.cond.pitch === 'green' && wear > 0.5 ? ' · <b>GRASS WEARING</b>' : '';
+  $('condChip').innerHTML = p.icon + ' ' + p.name + state_ + ' · ' + w.icon + wind + (dew > 0.25 ? ' · 💧 <b>DEW</b>' : '');
+}
+// pitch wear: 0 at the first ball, 1 at the last ball of the match (Quick Smash only uses the first half)
+function updateWear() {
+  if (!M) return;
+  const I = cur(), inns = M.mode === 'smash' ? 1 : 2;
+  const w = (M.cur * M.overs + I.over + I.balls % BPO / BPO) / (2 * M.overs);
+  SIM.setWear(Math.min(1, w * (inns === 1 ? 1 : 1)));
+  setWearLook(SIM.COND.wear, M.cond.pitch);
+  updateCondChip();
+  if (I.over === 0 && M.cur === 1 && !I.wearSaid) { I.wearSaid = true; const line = wearLine(); if (line) banner('PITCH UPDATE', line, '#0b5d2e'); }
+}
+function wearLine() {
+  const c = M.cond;
+  if (c.pitch === 'dusty') return '🌵 It\'s turning more now. Spinners rubbing their hands.';
+  if (c.pitch === 'cracked') return '🧱 The cracks are opening up. Watch the shooters.';
+  if (c.pitch === 'green') return '🌱 The grass has worn off. Better for batting now.';
+  if (SIM.dewLevel() > 0.25) return '💧 Dew is setting in. The ball is like soap.';
+  return null;
+}
+// the pitch did something: puff on the bounce, a word from the commentators
+const PITCH_SAY = {
+  rip: ['Ball ta ghurlo 90 degree! 🌵', 'Dhulo uriye square turn!', 'Ki turn mama, ki turn!', 'Pitch e jadu ase!'],
+  seam: ['Seam-e lege dik bodlalo! 🌱', 'Late movement off the seam!', 'Ghash theke chhutlo!'],
+  shooter: ['Mati kamre gelo! 🐍 Shooter!', 'Ball ta ekdom nichu! Crack e lagse!', 'Gorto te porlo!'],
+  kick: ['Crack theke lafiye uthlo! 🚀', 'Helmet bachao! Ki bounce!', 'Spat off a crack!']
+};
+function onBounce(D) {
+  const c = M ? M.cond : SIM.COND;
+  const kind = c.weather === 'drizzle' || SIM.dewLevel() > 0.25 ? 'water' : c.pitch === 'green' ? 'grass' : c.pitch === 'flat' ? 'light' : 'dust';
+  pitchPuff(D.bx, D.by, kind, D.event ? 1.6 : 1);
+  if (D.event) { ticker(pick(PITCH_SAY[D.event])); if (Math.random() < 0.45) comic(pick(PITCH_SAY[D.event]).split('!')[0] + '!', D.event === 'seam' ? '#1fbf5f' : '#ff9f1c', 24, false, false, true); }
 }
 function startMode(mode, sq) {
   const myName = profile.name || 'You';
@@ -1160,7 +1210,7 @@ function startMode(mode, sq) {
     const teams = [team(myName, sq, 'human', 0), team('Bot XI', botSquad(botLevel()), 'bot', 1)];
     coinToss('Call it!', true, (won, done) => {
       if (won) tossChoose(c => startMatch('bot', teams, c === 'bat' ? 0 : 1, oversSetting));
-      else { const bat = Math.random() < 0.5; tossResult('BOT WON THE TOSS', 'Bot chose to ' + (bat ? 'bat' : 'bowl') + ' first.', () => startMatch('bot', teams, bat ? 1 : 0, oversSetting)); }
+      else { const { bat, why } = botTossBat(pendingCond || { pitch: 'flat', weather: 'sunny' }); tossResult('BOT WON THE TOSS', 'Bot chose to ' + (bat ? 'bat' : 'bowl') + ' first: “' + why + '”.', () => startMatch('bot', teams, bat ? 1 : 0, oversSetting)); }
     });
   }
   if (mode === 'room') { show('roomScr'); $('pname').value = profile.name || ''; $('roomStatus').textContent = ''; $('roomCode').textContent = ''; $('shareRoom').style.display = 'none'; }
@@ -1177,7 +1227,7 @@ function toMenu() {
   if (room) { try { room.send('bye', {}); } catch (e) {} room.leave(); room = null; }
   if (M && state !== 'end') track('quit', M.mode, { over: cur() ? cur().over : 0, secs: Math.round((performance.now() - (M.t0 || performance.now())) / 1000) });
   if (frozen) unfreeze(true); closePz();
-  clearTimeout(fwTimer); fwUntil = 0; $('fwTitle').classList.remove('show'); fireworksStop(); ceremony(false); SIM.setConditions(null); menuLook();
+  clearTimeout(fwTimer); fwUntil = 0; $('fwTitle').classList.remove('show'); fireworksStop(); ceremony(false); SIM.setConditions(null); setWearLook(0, 'flat'); menuLook();
   M = null; state = 'menu'; HIT = null; D = null; fielders = []; trail = []; stumpsHit = null; timeScale = 1;
   bannerQ = []; celeb = null; celebrateUntil = 0;
   $('hud').classList.add('hide'); $('quit').classList.add('hide'); hint(''); ticker('');
@@ -1502,7 +1552,7 @@ refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
 // test hook
-window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), wear: w => { SIM.setWear(w); setWearLook(w, M ? M.cond.pitch : 'dusty'); updateCondChip(); }, cond: () => SIM.COND, botToss: c => botTossBat(c), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
 
 
 // ================= career, badges, Hall of Fame / Shame =================

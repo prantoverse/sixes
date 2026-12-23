@@ -1,5 +1,5 @@
 // Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
-import { fx } from './data.js?v=2612231134';
+import { fx } from './data.js?v=2612232253';
 
 export const R = 38, RING = 17, G = 9.81;   // small 6-a-side ground; RING = inner-circle radius around each set of stumps
 // the inner ring is a 'stadium' shape: semicircles round each end's stumps joined by straight lines
@@ -29,19 +29,19 @@ export const pick = a => a[(Math.random() * a.length) | 0];
 
 // ---------- match conditions: pitch + weather (same for both sides; rooms share the host's roll) ----------
 export const PITCHES = {
-  flat:    { name: 'FLAT TRACK', icon: '🛣️', line: 'Batting paradise. Bowlers, pray.', win: 1.08, turn: 0.8, swing: 0.85 },
-  green:   { name: 'GREEN TOP', icon: '🌱', line: 'Grass on it. Pacers will seam it around.', paceWin: 0.92, swing: 1.45, paceBounce: 0.14, turn: 0.8 },
-  dusty:   { name: 'DUSTY TURNER', icon: '🌵', line: 'Dry and cracked dust. Spinners will feast.', spinWin: 0.9, turn: 1.6, paceWin: 1.03 },
-  cracked: { name: 'UNEVEN BOUNCE', icon: '🧱', line: 'Cracks everywhere. Some keep low, some fly.', win: 0.95, uneven: 0.28 }
+  flat:    { name: 'FLAT TRACK', icon: '🛣️', line: 'Batting paradise. Bowlers, pray.', tip: 'Stays good all match. Big totals either way.', win: 1.1, turn: 0.7, swing: 0.8 },
+  green:   { name: 'GREEN TOP', icon: '🌱', line: 'Grass on it. Pacers will seam it and make it bounce.', tip: 'Nastiest early. Gets better for batting as the grass wears: bowl first?', paceWin: 0.86, swing: 1.6, turn: 0.8, seam: 0.17, paceBounce: 0.2 },
+  dusty:   { name: 'DUSTY TURNER', icon: '🌵', line: 'Dry dust. Spinners will rip it square.', tip: 'Turns more every over. Batting second is hard: bat first?', spinWin: 0.84, turn: 1.7, paceWin: 1.02 },
+  cracked: { name: 'UNEVEN BOUNCE', icon: '🧱', line: 'Cracks everywhere. Some shoot along the ground, some fly at your helmet.', tip: 'The cracks open up as it wears: bat first?', win: 0.92, uneven: 0.3, shooter: 0.08 }
 };
 export const WEATHERS = {
   sunny:    { name: 'SUNNY', icon: '☀️', line: 'Clear skies, true bounce.' },
-  overcast: { name: 'OVERCAST', icon: '☁️', line: 'Heavy clouds. The ball will swing.', swing: 1.4, paceWin: 0.95 },
-  windy:    { name: 'WINDY', icon: '💨', line: 'Strong wind. Lofted shots drift.', wind: true },
-  dew:      { name: 'DEW', icon: '💧', line: 'Wet ball. Bowlers will struggle to grip it.', scatter: 1.35, turn: 0.75, night: true },
-  drizzle:  { name: 'DRIZZLE', icon: '🌦️', line: 'Light rain. Skiddy bounce, slippery hands.', skid: 0.1, catchPen: 0.06 }
+  overcast: { name: 'OVERCAST', icon: '☁️', line: 'Heavy clouds. The ball will swing big and late.', swing: 1.8, paceWin: 0.9 },
+  windy:    { name: 'WINDY', icon: '💨', line: 'Strong wind. Lofted shots drift; hit with it, not into it.', wind: true },
+  dew:      { name: 'DEW', icon: '💧', line: 'Wet ball. Bowlers can\'t grip it, and it gets worse every over.', tip: 'Chasing is easier: bowl first?', night: true },
+  drizzle:  { name: 'DRIZZLE', icon: '🌦️', line: 'Light rain. Skiddy bounce, slow outfield, slippery hands.', skid: 0.14, catchPen: 0.1, drag: 5.2 }
 };
-export const COND = { pitch: 'flat', weather: 'sunny', night: false, wind: { x: 0, y: 0 } };
+export const COND = { pitch: 'flat', weather: 'sunny', night: false, wind: { x: 0, y: 0 }, wear: 0 };
 // pref = { pitch, weather }: a key picks it, 'random' (or missing) rolls it. Dew forces a night match.
 export function rollConditions(night, pref = {}) {
   const ws = Object.keys(WEATHERS).filter(k => !WEATHERS[k].night || night);
@@ -50,7 +50,23 @@ export function rollConditions(night, pref = {}) {
   if (c.weather === 'windy') { const a = Math.random() * Math.PI * 2, m = rand(2.2, 4); c.wind = { x: Math.cos(a) * m, y: Math.sin(a) * m }; }
   return c;
 }
-export function setConditions(c) { Object.assign(COND, { pitch: 'flat', weather: 'sunny', night: false, wind: { x: 0, y: 0 } }, c || {}); }
+export function setConditions(c) { Object.assign(COND, { pitch: 'flat', weather: 'sunny', night: false, wind: { x: 0, y: 0 }, wear: 0 }, c || {}); }
+// wear: 0 = fresh pitch, 1 = last ball of the match. Pitches change as they wear; dew builds through a night match.
+export function setWear(w) { COND.wear = clamp(w, 0, 1); }
+export function dewLevel() { const w = COND.wear || 0; return COND.weather === 'dew' ? 0.4 + 0.6 * w : (COND.night && w > 0.5 ? (w - 0.5) * 0.7 : 0); }
+export function condFx(isSpin) {
+  const p = PC(), w = WC(), wear = COND.wear || 0;
+  const o = { turn: (p.turn || 1) * (w.turn || 1), swing: (p.swing || 1) * (w.swing || 1),
+    win: (p.win || 1) * (isSpin ? (p.spinWin || 1) : (p.paceWin || 1) * (w.paceWin || 1)),
+    seam: 0, bounce: 0, uneven: p.uneven || 0, shooter: p.shooter || 0, scatter: w.scatter || 1, skid: w.skid || 0 };
+  if (COND.pitch === 'dusty' && isSpin) { o.turn *= 1 + 0.5 * wear; o.win *= 1 - 0.1 * wear; }
+  if (COND.pitch === 'green' && !isSpin) { o.seam = p.seam * (1 - 0.6 * wear); o.bounce = p.paceBounce * (1 - 0.5 * wear); o.win = 1 - (1 - o.win) * (1 - 0.6 * wear); }
+  if (COND.pitch === 'cracked') { o.uneven *= 1 + 0.5 * wear; o.shooter *= 1 + 0.6 * wear; }
+  if (COND.pitch === 'flat') o.win *= 1 - 0.04 * wear;
+  const dew = dewLevel();
+  if (dew) { o.scatter *= 1 + 0.7 * dew; o.turn *= 1 - 0.45 * dew; o.swing *= 1 - 0.3 * dew; o.win *= 1 + 0.1 * dew; }
+  return o;
+}
 const PC = () => PITCHES[COND.pitch] || PITCHES.flat, WC = () => WEATHERS[COND.weather] || WEATHERS.sunny;
 
 // ---------- field ----------
@@ -126,7 +142,7 @@ export const releaseX = (arm, around) => (arm === 'L' ? -1 : 1) * (around ? -0.7
 // so an unplanned heavy swing/turn can end up a wide.
 export function makeDelivery(kind, target, bowler, scatterMul = 1, speed = 0.6, swing = 0, around = false, turnOverride = null) {
   const sp = clamp(speed, 0, 1);
-  const pm = fx.paceMul(bowler), sc = fx.scatter(bowler) * scatterMul * lerp(0.8, 1.4, sp) * (WC().scatter || 1), tm = fx.turnMul(bowler);
+  const pm = fx.paceMul(bowler), sc = fx.scatter(bowler) * scatterMul * lerp(0.8, 1.4, sp) * condFx(bowler.style === 'spin').scatter, tm = fx.turnMul(bowler);
   const stock = STOCK_TURN[bowler.spin || 'OB'];
   const d = { kind, manualSwing: turnOverride === 'swing', rx: releaseX(bowler.arm, around), around: !!around, rz: 2.15, turn: 0, extraZ: 0.3, win: 1, leftArm: bowler.arm === 'L' };
   let T = 1;
@@ -143,10 +159,9 @@ export function makeDelivery(kind, target, bowler, scatterMul = 1, speed = 0.6, 
     case 'arm': T = rand(1.08, 1.15); d.extraZ = 0.6; d.win = 0.85; break;
   }
   const isSpin = bowler.style === 'spin';
-  const pc = PC(), wc = WC();
-  const turnC = (pc.turn || 1) * (wc.turn || 1), swingC = (pc.swing || 1) * (wc.swing || 1);
+  const cf = condFx(isSpin), turnC = cf.turn, swingC = cf.swing;
   d.turn *= turnC;
-  d.win *= (pc.win || 1) * (isSpin ? (pc.spinWin || 1) : (pc.paceWin || 1) * (wc.paceWin || 1));
+  d.win *= cf.win;
   if (turnOverride === 'swing') turnOverride = null;
   if (turnOverride != null) d.turn = turnOverride * tm * turnC;
   d.T = T * lerp(1.12, 0.9, sp);
@@ -165,9 +180,19 @@ export function makeDelivery(kind, target, bowler, scatterMul = 1, speed = 0.6, 
   d.bx = lerp(d.rx, line - d.turn, k1);
   d.cx = line;
   d.zc = kind === 'yorker' || bounceDist < 1 ? 0.12 : bounceDist > 10 ? 1.65 : 0.3 + bounceDist * 0.06;
-  if (bowler.style !== 'spin' && PC().paceBounce && kind !== 'yorker') d.zc += PC().paceBounce;
-  if (PC().uneven && kind !== 'yorker') d.zc = Math.max(0.1, d.zc + rand(-1, 1) * PC().uneven);   // cracks: keeps low or kicks up
-  if (WC().skid && kind !== 'yorker') d.zc = Math.max(0.1, d.zc - WC().skid);
+  d.event = null;   // something the pitch did, for commentary and the bounce puff
+  if (kind !== 'yorker') {
+    if (cf.seam) { const dev = rand(-1, 1) * cf.seam; d.cx = clamp(line + dev, -1.9, 1.9); if (Math.abs(dev) > 0.11) d.event = 'seam'; }   // green top: moves off the seam after pitching
+    if (cf.bounce) d.zc += cf.bounce;
+    if (cf.uneven) {
+      const r = Math.random();
+      if (r < cf.shooter) { d.zc = 0.08; d.event = 'shooter'; }                       // keeps dead low
+      else if (r > 1 - cf.shooter) { d.zc = Math.min(1.75, d.zc + 0.5); d.event = 'kick'; }                  // spits off a crack
+      else d.zc = Math.max(0.1, d.zc + rand(-1, 1) * cf.uneven);
+    }
+    if (cf.skid) d.zc = Math.max(0.1, d.zc - cf.skid);
+  }
+  if (isSpin && Math.abs(d.turn) > 0.8) d.event = 'rip';
   d.onStumps = Math.abs(d.cx) < 0.2 && d.zc < 0.72;
   const d1 = d.by - RELEASE_Y, d2 = CONTACT_Y - d.by;
   d.t1 = d.T * d1 / (d1 + d2);
@@ -258,8 +283,8 @@ export function simulate(p0, v0, tier, fielders, forced) {
     if (cross < 0 && Math.hypot(x, y) > R) { cross = i; kind = air ? 'six' : 'four'; }
     if (kind === 'four' && Math.hypot(x, y) > R + 1.3) break;
     if (kind === 'six' && z <= 0) { land = i; break; }
-    if (rolling) { const sp = Math.hypot(vx, vy); if (sp < 0.3) vx = vy = 0; else { const k = Math.max(0, sp - 3.6 * dt) / sp; vx *= k; vy *= k; } }
-    else { vz -= G * dt; if (air && z > 0.5) { vx += COND.wind.x * 0.35 * dt; vy += COND.wind.y * 0.35 * dt; } }   // wind pushes lofted shots
+    if (rolling) { const sp = Math.hypot(vx, vy); if (sp < 0.3) vx = vy = 0; else { const k = Math.max(0, sp - (WC().drag || 3.6) * dt) / sp; vx *= k; vy *= k; } }
+    else { vz -= G * dt; if (air && z > 0.5) { vx += COND.wind.x * 0.5 * dt; vy += COND.wind.y * 0.5 * dt; } }   // wind pushes lofted shots
     x += vx * dt; y += vy * dt; z += vz * dt;
     if (!rolling && z <= 0 && kind !== 'six') {
       z = 0; air = false; const kk = vz > -4 ? 0.82 : 0.7;
@@ -340,6 +365,7 @@ export function botShot(D, batter, bowler, fielders, need) {
   if (D.bounceDist < 2 && D.kind !== 'yorker') diff -= 0.15;
   if (D.bounceDist > 8 && D.kind !== 'bouncer') diff -= 0.1;
   diff += ((bowler.s.BWL + bowler.s.ACC) / 2 - 70) / 100;
+  diff += clamp((1 - (D.win || 1)) * 1.1, -0.12, 0.3);   // tough conditions (narrower timing window) hurt the bot too
   const skill = (batter.s.TIM * 0.6 + batter.s.PLC * 0.4 - 70) / 100;
   const pMiss = clamp(0.12 + diff * 0.6 - skill, 0.04, 0.6);
   const pEdge = clamp(0.1 + diff * 0.3 - skill * 0.5, 0.03, 0.35);
@@ -352,7 +378,8 @@ export function botShot(D, batter, bowler, fielders, need) {
   const sgn = Math.random() < 0.5 ? -1 : 1;
   const dt = sgn * ({ perfect: 0.02, good: 0.07, ok: 0.12, edge: 0.18, miss: 0.3 }[tier]);
   // aggression from required rate
-  const aggr = clamp(0.35 + (need ? (need.rpb - 1.2) * 0.25 : 0.1) + (batter.s.POW - 70) / 80, 0.1, 0.95);
+  const tough = (D.win || 1) < 0.9 || D.event === 'rip' || D.event === 'seam';   // respects a nasty pitch unless the chase demands it
+  const aggr = clamp(0.35 + (need ? (need.rpb - 1.2) * 0.25 : 0.1) + (batter.s.POW - 70) / 80 - (tough ? 0.15 : 0), 0.1, 0.95);
   const loft = Math.random() < aggr ? rand(0.45, 1) : 0;
   // aim at the biggest gap
   const ang = fielders.filter(f => f.role === 'field' && (loft > 0 ? f.deep : !f.deep || true)).map(f => Math.atan2(f.x - BAT.x, BAT.y - f.y));

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612231134';
-import { Player, OUTLINE } from './players.js?v=2612231134';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612232253';
+import { Player, OUTLINE } from './players.js?v=2612232253';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -449,7 +449,7 @@ function buildExtras() {
   // both ends of a streak move by the same amount, so a streak never stretches across the wrap
   m.onBeforeCompile = sh => { sh.uniforms.uTime = rainU.uTime; sh.vertexShader = 'uniform float uTime; attribute float aTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += mod(aTop - uTime * 22.0, 36.0) + 0.8 - aTop;'); };
   rain = new THREE.LineSegments(g, m); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
-  buildScreen(); buildFireworks();
+  buildScreen(); buildFireworks(); buildPuffs(); buildWear(); buildFlags();
 }
 // c = { night, weather, pitch }
 export function setLook(c) {
@@ -459,6 +459,7 @@ export function setLook(c) {
   lookTarget = look.night ? (look.weather === 'drizzle' ? LIGHT.nightRain : LIGHT.night) : wet ? LIGHT.cloud : LIGHT.day;
   applyLight(cerem > 0.5 ? LIGHT.night : lookTarget);
   rain.visible = look.weather === 'drizzle';
+  setFlags(look.weather === 'windy' && c.wind ? c.wind : look.weather === 'windy' ? look.wind : null);
 }
 function applyLight(L) {
   hemiRef.color.setHex(L.hemi[0]); hemiRef.groundColor.setHex(L.hemi[1]); hemiRef.intensity = L.hemi[2];
@@ -604,8 +605,101 @@ function animFireworks(dt) {
 function animExtras(t, dt, view) {
   rainU.uTime.value = t;
   if (scr) { scr.t = t; drawScreen(t); }
-  animFireworks(dt);
+  animFireworks(dt); animPuffs(dt); animFlags(t);
   // ceremony lighting blend
   const prev = cerem; cerem += (ceremTarget - cerem) * Math.min(1, dt * 1.6);
   if ((prev <= 0.5) !== (cerem <= 0.5) && lookTarget) applyLight(cerem > 0.5 ? LIGHT.night : lookTarget);
 }
+
+
+// ================= pitch feedback: bounce puffs, footmarks that build with wear, wind flags =================
+let puffs = null;
+function buildPuffs() {
+  const N = 160, g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  const tex = canvasTex(32, 32, (c) => { const gr = c.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.6, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 32, 32); });
+  const m = new THREE.PointsMaterial({ size: 1.7, map: tex, vertexColors: true, transparent: true, depthWrite: false, opacity: 0.9 });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts);
+  puffs = { pts, N, P: Array.from({ length: N }, () => ({ life: 0 })) };
+}
+const PUFF_BG = { dust: [0.84, 0.66, 0.4], grass: [0.72, 0.76, 0.48], water: [0.85, 0.8, 0.6], light: [0.89, 0.81, 0.59] };
+const PUFF_COL = { dust: [0xc9955a, 0xe0b27a, 0xa8743f], grass: [0x5aa83c, 0x8bcf5a, 0x3f7f2a], water: [0xcfe6ff, 0xffffff, 0xa9cdf2], light: [0xe8d9a8, 0xd9c48c] };
+export function pitchPuff(x, y, kind = 'dust', big = 1) {
+  if (!puffs) return;
+  const cols = PUFF_COL[kind] || PUFF_COL.dust, n = Math.round((kind === 'light' ? 8 : 20) * big * Math.max(0.5, fxBudget));
+  for (let i = 0; i < n; i++) {
+    const p = puffs.P.find(q => q.life <= 0); if (!p) return;
+    const a = Math.random() * Math.PI * 2, sp = (0.6 + Math.random() * 1.6) * big;
+    Object.assign(p, { x, y, z: 0.05, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 + 0.8, vz: (kind === 'water' ? 1.6 : 0.9) + Math.random() * 1.2 * big,
+      life: 0.5 + Math.random() * 0.5, max: 1, col: new THREE.Color(cols[(Math.random() * cols.length) | 0]), kind });
+  }
+}
+function animPuffs(dt) {
+  if (!puffs) return;
+  const pos = puffs.pts.geometry.attributes.position.array, col = puffs.pts.geometry.attributes.color.array;
+  let any = false;
+  puffs.P.forEach((p, i) => {
+    if (p.life <= 0) { pos[i * 3 + 1] = -99; return; }
+    any = true; p.life -= dt;
+    p.vz -= (p.kind === 'water' ? 9 : 2.5) * dt; p.vx *= 0.96; p.vy *= 0.96;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(0.02, p.z + p.vz * dt);
+    pos[i * 3] = p.x; pos[i * 3 + 1] = p.z; pos[i * 3 + 2] = p.y;
+    const f = Math.min(1, p.life * 2.2), bg = PUFF_BG[p.kind] || PUFF_BG.dust;   // fade into the pitch, not to grey
+    col[i * 3] = p.col.r * f + (1 - f) * bg[0]; col[i * 3 + 1] = p.col.g * f + (1 - f) * bg[1]; col[i * 3 + 2] = p.col.b * f + (1 - f) * bg[2];
+  });
+  if (any || puffs.dirty) { puffs.pts.geometry.attributes.position.needsUpdate = true; puffs.pts.geometry.attributes.color.needsUpdate = true; puffs.dirty = any; }
+}
+// footmarks / rough patches on a length outside off stump at both ends; they darken as the pitch wears
+let wearMat = null;
+function buildWear() {
+  const tex = canvasTex(128, 1024, (g, w, h) => {
+    const Y = y => h / 2 - (y / 24) * h, X = x => w / 2 + (x / 3.05) * w;
+    const patch = (cx, cy, rx, ry, n) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()); const x = X(cx + Math.cos(a) * rx * r), y = Y(cy + Math.sin(a) * ry * r);
+      g.fillStyle = `rgba(${90 + Math.random() * 40},${60 + Math.random() * 30},${30 + Math.random() * 20},${0.25 + Math.random() * 0.4})`; g.beginPath(); g.ellipse(x, y, 1.5 + Math.random() * 3, 2 + Math.random() * 5, Math.random() * 3, 0, 7); g.fill(); } };
+    // bowlers' follow-through rough, outside both batters' off stumps, at both ends
+    for (const end of [1, -1]) for (const side of [1, -1]) patch(side * 0.75, end * 7.6, 0.45, 1.6, 260);
+    // scuffs in the middle on a good length
+    patch(0, 4, 0.4, 1.4, 140); patch(0, -4, 0.4, 1.4, 90);
+  });
+  wearMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 24), wearMat);
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.015; m.renderOrder = 1; scene.add(m);
+}
+export function setWearLook(wear, pitch) {
+  if (!wearMat) return;
+  const k = { dusty: 1, cracked: 0.9, green: 0.5, flat: 0.45 }[pitch] ?? 0.5;
+  wearMat.opacity = Math.min(0.9, wear * k);
+}
+// four flags on the stand roofs: limp in still air, streaming downwind when it's windy
+let flags = [], flagU = { uTime: { value: 0 }, uWind: { value: 0 } }, flagDir = null;
+function buildFlags() {
+  const cols = ['#e8323c', '#ffe14a', '#1557ff', '#1fbf5f'];
+  const mat = c => {
+    const m = new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide });
+    m.onBeforeCompile = sh => { sh.uniforms.uTime = flagU.uTime; sh.uniforms.uWind = flagU.uWind;
+      sh.vertexShader = 'uniform float uTime; uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n  float u = clamp(position.x / 3.2, 0.0, 1.0);\n  transformed.z += sin(position.x * 2.2 - uTime * (3.0 + uWind * 5.0)) * (0.05 + 0.3 * uWind) * u;\n  transformed.y -= (1.0 - uWind) * u * u * 2.4;'); };
+    m.customProgramCacheKey = () => 'flag';
+    return m;
+  };
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.4, roughness: 0.5 });
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + i * Math.PI / 2, r = R + 22;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 9, 6), poleMat);
+    pole.position.copy(V(Math.cos(a) * r, Math.sin(a) * r, 19.5)); scene.add(pole);
+    const geo = new THREE.PlaneGeometry(3.2, 1.9, 12, 1); geo.translate(1.6, 0, 0);
+    const fl = new THREE.Mesh(geo, mat(cols[i]));
+    fl.position.copy(V(Math.cos(a) * r, Math.sin(a) * r, 23)); scene.add(fl); flags.push(fl);
+  }
+  setFlags(null);
+}
+function setFlags(wind) {
+  flagDir = wind;
+  const m = wind ? Math.hypot(wind.x, wind.y) : 0;
+  flagU.uWind.value = Math.min(1, m / 4);
+  // flags point downwind (sim wind (x,y) -> three (x, z)); still air: a gentle default direction
+  const ang = wind && m > 0.1 ? Math.atan2(-wind.y, wind.x) : 0.4;
+  flags.forEach(f => { f.rotation.set(0, ang, 0); });
+}
+function animFlags(t) { flagU.uTime.value = t; }

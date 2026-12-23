@@ -38,6 +38,9 @@ All players are fictional.
 - **Hall of Fame / Shame:** career badges (bronze/silver/gold) on this device, plus global boards. Run `supabase_v2.sql` once to enable the global hall, keep only the top 10 scores, and block rude names in the database.
 
 ## Conditions, night mode & finale
+- **Pitches play differently and change over the match** (wear goes 0 → 1 from the first to the last ball): Green Top seams and bounces early, then the grass wears off; Dusty Turner turns more every over until it rips square; Uneven Bounce has shooters and kickers that get more frequent; Flat Track stays good. At night, dew builds late and makes chasing easier. A perfect hit is still always a six.
+- The bot reads the pitch: it picks spinners on a turner and pacers on a green top or under cloud, chooses to bat or bowl at the toss from the pitch report, and bats more carefully on a nasty pitch.
+- Feedback: dust, grass or water puffs at the bounce, footmarks that build up with wear, flags that stream in the wind, commentary when the pitch does something, and a "PITCH UPDATE" at the innings break.
 - Every match rolls a **pitch** (Flat Track 🛣️, Green Top 🌱, Dusty Turner 🌵, Uneven Bounce 🧱) and **weather** (Sunny, Overcast, Windy, Drizzle, Dew at night). They change swing, turn, bounce, timing windows, catching and wind drift. The pitch report shows on the toss screen; rooms use the host's roll.
 - **Match settings** after picking your squad: choose pitch, weather and time of day (🎲 random for any). Rooms use the host's.
 - **Time** setting on the menu: Auto (night after 6 pm on your clock), Day, Night, Mix. Night = floodlights on, dark sky.
