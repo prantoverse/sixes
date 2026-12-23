@@ -44,5 +44,10 @@ All players are fictional.
 - Giant screen behind the far end shows the score, sixes, wickets and milestones.
 - End of match: the lights dim and fireworks spell the winner's name (Quick Smash: your score).
 
+## Player stats (owner only)
+- The game sends anonymous events to Supabase (`js/track.js`): visit, match start/end, quit, time played, guide, rooms, settings. Each device gets a random ID; country comes from the time zone (no IP addresses); a nickname is attached only if the player typed one. Browsers with Do Not Track / Global Privacy Control are skipped.
+- Players can only write events. The numbers are read through `sixes_stats`, `sixes_stats_more` and `sixes_feed`, which need the owner's stats key.
+- Dashboard: `/stats.html` (not linked from the game, not indexed).
+
 ## Deploying
 Run `python3 tools/bump.py` before each commit. It stamps file links with a version so players get the new files instead of cached old ones.

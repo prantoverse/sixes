@@ -1,9 +1,10 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612220150';
-import * as SIM from './sim.js?v=2612220150';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612220150';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612220150';
-import { joinRoom, makeCode } from './net.js?v=2612220150';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612231129';
+import * as SIM from './sim.js?v=2612231129';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612231129';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612231129';
+import { joinRoom, makeCode } from './net.js?v=2612231129';
+import { initTracking, track } from './track.js?v=2612231129';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -86,6 +87,8 @@ function startMatch(mode, teams, firstBat, overs) {
 function realStartMatch(mode, teams, firstBat, overs) {
   M = { mode, teams, overs, inn: [], cur: 0, stats: {}, result: null, pp: mode === 'smash' ? 1 : PP_OVERS, to: [false, false], cond: pendingCond || SIM.rollConditions(isNight()) };
   pendingCond = null; SIM.setConditions(M.cond); setLook(M.cond); updateCondChip();
+  M.t0 = performance.now();
+  track('match_start', mode, { overs, pitch: M.cond.pitch, weather: M.cond.weather, night: !!M.cond.night });
   M.inn.push(newInnings(firstBat, 1 - firstBat, null));
   hideAll(); $('hud').classList.remove('hide'); $('quit').classList.remove('hide'); $('quit').textContent = mode === 'room' ? '⏱' : '⏸';
   fx_ = []; trail = []; trailA = 0;
@@ -1134,6 +1137,7 @@ function openMatchSettings(mode, go) {
   $('msNote').textContent = mode === 'room' ? 'Online rooms use the host\'s settings.' : '';
   $('msGo').onclick = () => {
     profile.cond = { pitch: pref.pitch, weather: pref.weather }; profile.tod = pref.tod; saveProfile(profile);
+    track('settings', mode, { pitch: pref.pitch, weather: pref.weather, tod: pref.tod });
     $('todBtn').textContent = TOD_LABEL[profile.tod]; go();
   };
   $('msBack').onclick = () => { show('menu'); refreshMenu(); };
@@ -1171,6 +1175,7 @@ addEventListener('keydown', e => {
 });
 function toMenu() {
   if (room) { try { room.send('bye', {}); } catch (e) {} room.leave(); room = null; }
+  if (M && state !== 'end') track('quit', M.mode, { over: cur() ? cur().over : 0, secs: Math.round((performance.now() - (M.t0 || performance.now())) / 1000) });
   if (frozen) unfreeze(true); closePz();
   clearTimeout(fwTimer); fwUntil = 0; $('fwTitle').classList.remove('show'); fireworksStop(); ceremony(false); SIM.setConditions(null); menuLook();
   M = null; state = 'menu'; HIT = null; D = null; fielders = []; trail = []; stumpsHit = null; timeScale = 1;
@@ -1196,6 +1201,10 @@ function endMatch() {
     if (M.mode === 'bot') { if (winner < 0) profile.record.t++; else if (winner === human) profile.record.w++; else profile.record.l++; }
     if (winner === human) { crowdCheer(1); burstConfetti(0, 0, 3, 300, 12); }
   }
+  // analytics: result from my side
+  { const hi = M.teams.findIndex(t => t.side === 'human'); let result = null;
+    if (M.mode !== 'smash' && M.inn[1]) { const I1x = M.inn[1]; result = I1x.runs === I1x.target - 1 ? 'tied' : ((I1x.runs >= I1x.target ? I1x.bat : I1x.bowl) === hi ? 'won' : 'lost'); }
+    track('match_end', M.mode, { runs: M.inn[0].runs, wkts: M.inn[0].wkts, result, secs: Math.round((performance.now() - (M.t0 || performance.now())) / 1000) }); }
   // career: matches, wins, losses; new badges
   const badgesBefore = badgeTiers();
   career(M.teams[human], 'matches');
@@ -1288,6 +1297,7 @@ async function enterRoom(code, host) {
   if (!LB.on) { roomStatus('Online rooms need Supabase config.'); return; }
   me.name = ($('pname').value.trim() || 'Player').slice(0, 16); if (!nameOk(me.name)) me.name = 'Player'; profile.name = me.name; saveProfile(profile);
   roomStatus('Connecting…', true);
+  track('room', 'room', { role: host ? 'host' : 'guest' });
   try { room = await joinRoom(CFG, code, me); }
   catch (e) { roomStatus('Could not connect (' + e.message + ').'); room = null; return; }
   room.host = host; room.code = code; room.peerHello = null; room.overs = oversSetting;
@@ -1670,7 +1680,7 @@ function helpFanStart() {
   }, 280);
 }
 function openHelp(page = 0) { setHelpDev(isTouch ? 'tc' : 'ms'); $('helpScr').classList.add('show'); helpGo(page); helpFanStart(); }
-function closeHelp() { clearInterval(helpFanT); $('helpScr').classList.remove('show'); if (!profile.seenHelp) { profile.seenHelp = true; saveProfile(profile); } }
+function closeHelp() { track('help', null, { page: helpPage + 1, done: helpPage === helpPages().length - 1 }); clearInterval(helpFanT); $('helpScr').classList.remove('show'); if (!profile.seenHelp) { profile.seenHelp = true; saveProfile(profile); } }
 $('openHelp').onclick = () => openHelp(0);
 $('pzHelp').onclick = () => openHelp(M && localBowls() ? 3 : 1);
 $('hPrev').onclick = () => helpGo(helpPage - 1);
@@ -1688,3 +1698,6 @@ addEventListener('keydown', e => {
   hp.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 50) helpGo(helpPage + (dx < 0 ? 1 : -1)); }); }
 // first visit: show it once the device check is done
 { const t = setInterval(() => { if (!profile.seenHelp && !$('loadScr').classList.contains('show') && !M && $('menu').classList.contains('show')) { clearInterval(t); openHelp(0); } else if (profile.seenHelp) clearInterval(t); }, 500); }
+
+// anonymous analytics (see js/track.js)
+initTracking(CFG, HALL.dev(), () => getQuality(), () => { const n = (profile.name || '').trim(); return n && n !== 'Player' && nameOk(n) ? n : ''; });

@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>SIXES · Player stats</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+  /* dark admin surface; chart roles from the validated reference palette (dark steps) */
+  .viz-root{color-scheme:dark;--surface-0:#0f1014;--surface-1:#191919;--surface-2:#222327;--line:#2e3036;--grid:#26282d;
+    --text-primary:#efefef;--text-secondary:#9c9c9c;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--good:#0aac23;--live:#eb6263}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--surface-0);color:var(--text-primary);font:600 14px/1.4 Nunito,system-ui,sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  h1{font:400 34px Bangers,Impact,sans-serif;letter-spacing:1px;margin:0;color:#ffe14a}
+  h1 small{font:800 13px Nunito,sans-serif;color:var(--text-secondary);letter-spacing:0;margin-left:6px}
+  .grow{flex:1}
+  .ctl{display:flex;gap:6px;align-items:center}
+  .ctl button,.ctl select{background:var(--surface-2);color:var(--text-primary);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:800 13px Nunito,sans-serif;cursor:pointer}
+  .ctl button.on{background:#ffe14a;color:#111;border-color:#ffe14a}
+  .upd{color:var(--text-secondary);font-size:12px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .tile{background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .tile .k{font-size:12px;color:var(--text-secondary)}
+  .tile .v{font:900 28px Nunito,sans-serif;line-height:1.15}
+  .tile .s{font-size:11.5px;color:var(--text-secondary)}
+  .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-right:5px;box-shadow:0 0 0 0 rgba(235,98,99,.7);animation:pulse 1.6s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(235,98,99,0)}100%{box-shadow:0 0 0 0 rgba(235,98,99,0)}}
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+  .card{background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+  .c12{grid-column:span 12}.c8{grid-column:span 8}.c6{grid-column:span 6}.c4{grid-column:span 4}
+  @media (max-width:900px){.c8,.c6,.c4{grid-column:span 12}}
+  .card h2{font:900 15px Nunito,sans-serif;margin:0 0 2px}
+  .card .sub{font-size:12px;color:var(--text-secondary);margin-bottom:8px}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--text-secondary);margin:2px 0 6px}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .legend i.bar{height:10px;width:10px;border-radius:2px}
+  svg text{fill:var(--text-secondary);font:600 11px Nunito,sans-serif}
+  .hbar{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:6px 8px;align-items:center;font-size:13px}
+  .hbar .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hbar .track{height:12px;position:relative}
+  .hbar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0;background:var(--series-1);min-width:2px}
+  .hbar .fill.b{background:var(--series-2);top:auto;height:5px;bottom:-1px;opacity:.95}
+  .hbar .num{font-weight:900;font-variant-numeric:tabular-nums;color:var(--text-primary)}
+  .feed{display:flex;flex-direction:column}
+  .row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;padding:8px 2px;border-top:1px solid var(--grid);align-items:center}
+  .row:first-child{border-top:0}
+  .row .flag{font-size:22px;width:30px;text-align:center}
+  .row .who{font-weight:900}
+  .row .who .tag{color:var(--text-secondary);font-weight:800}
+  .row .what{font-size:12.5px;color:var(--text-secondary)}
+  .row .when{text-align:right;font-size:12.5px;white-space:nowrap}
+  .row .when b{display:block;color:var(--text-primary)}
+  .badge{display:inline-block;font:900 10px Nunito,sans-serif;padding:1px 6px;border-radius:6px;margin-left:6px;vertical-align:1px}
+  .badge.new{background:#ffe14a;color:#111}.badge.live{background:var(--live);color:#fff}
+  .tip{position:fixed;pointer-events:none;background:#000;color:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;z-index:9;display:none;white-space:nowrap}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--grid)}th:first-child,td:first-child{text-align:left}
+  th{color:var(--text-secondary);font-weight:800}
+  details summary{cursor:pointer;color:var(--text-secondary);font-size:12px;margin-top:6px}
+  #gate{max-width:380px;margin:12vh auto;text-align:center}
+  #gate input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text-primary);font:800 16px Nunito,sans-serif;text-align:center;margin:12px 0}
+  #gate button{padding:10px 26px;border:0;border-radius:10px;background:#ffe14a;font:900 16px Nunito,sans-serif;cursor:pointer}
+  #err{color:var(--live);font-weight:800;min-height:20px;margin-top:8px}
+  .empty{color:var(--text-secondary);font-size:13px;padding:10px 0}
+  .note{color:var(--text-secondary);font-size:11.5px;margin-top:14px}
+  .more{margin-top:6px;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:800 12px Nunito,sans-serif;cursor:pointer}
+  .tbl-wrap{overflow-x:auto}
+  .cbar{display:inline-block;height:8px;border-radius:0 4px 4px 0;background:var(--series-1);vertical-align:middle;margin-left:6px}
+</style>
+</head>
+<body class="viz-root">
+<div id="gate">
+  <h1>SIXES STATS</h1>
+  <div class="upd">Owner only. Enter your stats key.</div>
+  <input id="key" type="password" autocomplete="current-password" placeholder="stats key">
+  <button id="go">OPEN</button>
+  <div id="err"></div>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <h1>SIXES STATS <small>beta</small></h1>
+    <div class="grow"></div>
+    <div class="ctl" id="range"><button data-d="1">Today</button><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button><button data-d="90">90 days</button></div>
+    <div class="ctl"><button id="refresh">↻</button><button id="logout" title="Forget key on this device">⎋</button></div>
+  </header>
+  <div class="upd" id="upd"></div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid">
+    <div class="card c8">
+      <h2>Live activity</h2><div class="sub">Each row is one play session (Dhaka time). Names show only if the player typed one in.</div>
+      <div class="feed" id="feed"></div>
+      <button id="feedMore" class="more" hidden>Show all</button>
+    </div>
+    <div class="card c4">
+      <h2>Where players are</h2><div class="sub">Unique players, by country (from time zone)</div>
+      <div class="hbar" id="countries"></div>
+    </div>
+
+    <div class="card c12">
+      <h2>Players by country</h2><div class="sub">Visits = times the game was opened · returning = played on more than one day</div>
+      <div id="ctyTable"></div>
+    </div>
+
+    <div class="card c6">
+      <h2>Players per day: new vs returning</h2>
+      <div class="legend"><span><i class="bar" style="background:var(--series-2)"></i>New</span><span><i class="bar" style="background:var(--series-1)"></i>Returning</span></div>
+      <div id="splitChart"></div>
+    </div>
+    <div class="card c6">
+      <h2>Visits per day</h2><div class="sub">Times the game was opened</div>
+      <div id="dailyChart"></div>
+      <details><summary>Show as table</summary><div id="dailyTable"></div></details>
+    </div>
+
+    <div class="card c6">
+      <h2>Matches per day</h2>
+      <div class="legend"><span><i class="bar" style="background:var(--series-1)"></i>Started</span><span><i class="bar" style="background:var(--series-2)"></i>Finished</span></div>
+      <div id="matchChart"></div>
+    </div>
+    <div class="card c6">
+      <h2>When people play</h2><div class="sub">Matches started by hour (Dhaka time)</div>
+      <div id="hourChart"></div>
+    </div>
+
+    <div class="card c4"><h2>Modes</h2><div class="legend"><span><i class="bar" style="background:var(--series-1)"></i>Started</span><span><i class="bar" style="background:var(--series-2)"></i>Finished</span></div><div class="hbar" id="modes"></div></div>
+    <div class="card c4"><h2>Devices</h2><div class="sub">Unique players</div><div class="hbar" id="platforms"></div></div>
+    <div class="card c4"><h2>Browsers / apps</h2><div class="sub">Unique players</div><div class="hbar" id="browsers"></div></div>
+    <div class="card c4"><h2>Pitches played</h2><div class="hbar" id="pitches"></div></div>
+    <div class="card c4"><h2>Weather played</h2><div class="hbar" id="weathers"></div></div>
+    <div class="card c4"><h2>Came from</h2><div class="sub">Where players clicked the link</div><div class="hbar" id="refs"></div></div>
+    <div class="card c4"><h2>Graphics level</h2><div class="sub">What the device check picked</div><div class="hbar" id="gfx"></div></div>
+  </div>
+  <div class="note">Counts start from when tracking went live (23 Dec 2026). No IP addresses are stored; country comes from each device's time zone setting. Browsers with Do Not Track are not counted.</div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script src="config.js"></script>
+<script type="module">
+const CFG = window.SIXES_CONFIG || {};
+const $ = id => document.getElementById(id);
+const TZ = 'Asia/Dhaka';
+let days = 7, KEY = '';
+try { KEY = localStorage.getItem('sixes_stats_key') || ''; } catch (e) {}
+
+const rpc = (fn, args) => fetch(CFG.supabaseUrl + '/rest/v1/rpc/' + fn, {
+  method: 'POST', headers: { apikey: CFG.supabaseKey, Authorization: 'Bearer ' + CFG.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(args)
+}).then(async r => { if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'bad key' : 'error ' + r.status); return r.json(); });
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const flag = cc => cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : '🌐';
+let regionNames; try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
+const cname = cc => (cc && /^[A-Z]{2}$/.test(cc) && regionNames) ? regionNames.of(cc) : 'Unknown';
+const fmtT = d => new Date(d).toLocaleTimeString('en-GB', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true });
+const dayKey = d => new Date(d).toLocaleDateString('en-CA', { timeZone: TZ });
+function fmtWhen(d) {
+  const k = dayKey(d), today = dayKey(Date.now()), yest = dayKey(Date.now() - 864e5);
+  return (k === today ? 'Today' : k === yest ? 'Yesterday' : new Date(d).toLocaleDateString('en-GB', { timeZone: TZ, day: 'numeric', month: 'short' })) + ' ' + fmtT(d);
+}
+const MODE = { smash: 'Quick Smash', bot: 'vs Bot', room: 'Custom Room' };
+const PITCH = { flat: '🛣️ Flat Track', green: '🌱 Green Top', dusty: '🌵 Dusty Turner', cracked: '🧱 Uneven Bounce' };
+const WEATHER = { sunny: '☀️ Sunny', overcast: '☁️ Overcast', windy: '💨 Windy', dew: '💧 Dew', drizzle: '🌦️ Drizzle' };
+
+// ---------- tooltip ----------
+const tip = $('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; const x = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8); tip.style.left = x + 'px'; tip.style.top = (e.clientY - tip.offsetHeight - 10) + 'px'; }
+const hideTip = () => { tip.style.display = 'none'; };
+
+// ---------- horizontal bars (one or two series) ----------
+function hbars(el, rows, opt = {}) {
+  if (!rows || !rows.length) { el.innerHTML = '<div class="empty" style="grid-column:1/-1">No data yet</div>'; return; }
+  const max = Math.max(...rows.map(r => r.a)) || 1;
+  el.innerHTML = rows.slice(0, opt.limit || 8).map(r =>
+    '<div class="lab" title="' + esc(r.label) + '">' + r.label + '</div>' +
+    '<div class="track"><div class="fill" style="width:' + (r.a / max * 100) + '%"></div>' + (r.b != null ? '<div class="fill b" style="width:' + (r.b / max * 100) + '%"></div>' : '') + '</div>' +
+    '<div class="num">' + r.a + (r.b != null ? ' <span style="color:var(--text-secondary);font-weight:700">/ ' + r.b + '</span>' : '') + '</div>').join('');
+}
+
+// ---------- line chart: players + new players per day ----------
+function lineChart(el, daily) {
+  const W = el.clientWidth || 800, H = 200, P = { l: 34, r: 12, t: 10, b: 24 };
+  const n = daily.length, max = Math.max(4, ...daily.map(d => d.sessions));
+  const step = niceStep(max), top = Math.ceil(max / step) * step;
+  const x = i => P.l + (n === 1 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (n - 1)), y = v => P.t + (1 - v / top) * (H - P.t - P.b);
+  let g = '';
+  for (let v = 0; v <= top; v += step) g += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (P.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+  const every = Math.max(1, Math.ceil(n / 8));
+  daily.forEach((d, i) => { if (i % every === 0 || i === n - 1) g += '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + shortDay(d.day) + '</text>'; });
+  const path = k => daily.map((d, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(d[k]).toFixed(1)).join('');
+  const area = path('sessions') + 'L' + x(n - 1) + ' ' + y(0) + 'L' + x(0) + ' ' + y(0) + 'Z';
+  el.innerHTML = '<svg width="100%" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + g +
+    '<path d="' + area + '" fill="var(--series-1)" opacity=".12"/>' +
+    '<path d="' + path('sessions') + '" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>' +
+    (n <= 31 ? daily.map((d, i) => '<circle cx="' + x(i) + '" cy="' + y(d.sessions) + '" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>').join('') : '') +
+    '<line id="cross" y1="' + P.t + '" y2="' + (H - P.b) + '" stroke="var(--text-secondary)" stroke-dasharray="3 3" opacity="0"/>' +
+    '<rect x="' + P.l + '" y="0" width="' + (W - P.l - P.r) + '" height="' + H + '" fill="transparent" id="hit"/></svg>';
+  const svg = el.querySelector('svg'), cross = svg.querySelector('#cross');
+  svg.querySelector('#hit').addEventListener('mousemove', e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(n - 1, Math.round((px - P.l) / ((W - P.l - P.r) / Math.max(1, n - 1)))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', '1');
+    const d = daily[i]; showTip(e, '<b>' + longDay(d.day) + '</b><br>Visits: <b>' + d.sessions + '</b><br>Players: ' + d.players + ' · Matches: ' + d.starts);
+  });
+  svg.querySelector('#hit').addEventListener('mouseleave', () => { cross.setAttribute('opacity', '0'); hideTip(); });
+}
+// ---------- vertical bars (grouped started/finished, or single) ----------
+function barChart(el, labels, a, b, fmtTip) {
+  const W = el.clientWidth || 500, H = 190, P = { l: 30, r: 8, t: 8, b: 22 };
+  const n = labels.length, max = Math.max(4, ...a, ...(b || [0])), step = niceStep(max), top = Math.ceil(max / step) * step;
+  const slot = (W - P.l - P.r) / n, gap = 2, bw = b ? Math.max(2, Math.min(16, (slot - 6) / 2 - gap / 2)) : Math.max(2, Math.min(22, slot - 6));
+  const y = v => P.t + (1 - v / top) * (H - P.t - P.b);
+  let g = '';
+  for (let v = 0; v <= top; v += step) g += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (P.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+  const every = Math.max(1, Math.ceil(n / 12));
+  const bar = (cx, v, col) => { const h = y(0) - y(v); if (h <= 0) return ''; const r = Math.min(4, bw / 2, h);
+    return '<path d="M' + (cx - bw / 2) + ' ' + y(0) + 'V' + (y(v) + r) + 'Q' + (cx - bw / 2) + ' ' + y(v) + ' ' + (cx - bw / 2 + r) + ' ' + y(v) + 'H' + (cx + bw / 2 - r) + 'Q' + (cx + bw / 2) + ' ' + y(v) + ' ' + (cx + bw / 2) + ' ' + (y(v) + r) + 'V' + y(0) + 'Z" fill="' + col + '"/>'; };
+  labels.forEach((l, i) => {
+    const cx = P.l + slot * (i + 0.5);
+    if (b) { g += bar(cx - bw / 2 - gap / 2, a[i], 'var(--series-1)') + bar(cx + bw / 2 + gap / 2, b[i], 'var(--series-2)'); }
+    else g += bar(cx, a[i], 'var(--series-1)');
+    if (i % every === 0) g += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + l + '</text>';
+    g += '<rect x="' + (cx - slot / 2) + '" y="0" width="' + slot + '" height="' + H + '" fill="transparent" data-i="' + i + '"/>';
+  });
+  el.innerHTML = '<svg width="100%" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>';
+  el.querySelectorAll('rect[data-i]').forEach(rc => { rc.addEventListener('mousemove', e => showTip(e, fmtTip(+rc.dataset.i))); rc.addEventListener('mouseleave', hideTip); });
+}
+function stackChart(el, split) {
+  const W = el.clientWidth || 500, H = 200, P = { l: 30, r: 8, t: 8, b: 22 };
+  const n = split.length, tot = split.map(d => d.new_players + d.returning_players), max = Math.max(4, ...tot), step = niceStep(max), top = Math.ceil(max / step) * step;
+  const slot = (W - P.l - P.r) / n, bw = Math.max(3, Math.min(26, slot - 6)), y = v => P.t + (1 - v / top) * (H - P.t - P.b);
+  let g = '';
+  for (let v = 0; v <= top; v += step) g += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (P.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+  const every = Math.max(1, Math.ceil(n / 10));
+  split.forEach((d, i) => {
+    const cx = P.l + slot * (i + 0.5), x0 = cx - bw / 2, ret = d.returning_players, nw = d.new_players;
+    // returning at the base, new on top with a 2px gap; rounded data end on the top segment
+    if (ret > 0) g += '<rect x="' + x0 + '" y="' + y(ret) + '" width="' + bw + '" height="' + (y(0) - y(ret)) + '" fill="var(--series-1)"' + (nw ? '' : ' rx="3"') + '/>';
+    if (nw > 0) { const yt = y(ret + nw), yb = y(ret) - (ret ? 2 : 0), r = Math.max(0, Math.min(4, bw / 2, yb - yt));
+      g += '<path d="M' + x0 + ' ' + yb + 'V' + (yt + r) + 'Q' + x0 + ' ' + yt + ' ' + (x0 + r) + ' ' + yt + 'H' + (x0 + bw - r) + 'Q' + (x0 + bw) + ' ' + yt + ' ' + (x0 + bw) + ' ' + (yt + r) + 'V' + yb + 'Z" fill="var(--series-2)"/>'; }
+    if (i % every === 0) g += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + shortDay(d.day) + '</text>';
+    g += '<rect x="' + (cx - slot / 2) + '" y="0" width="' + slot + '" height="' + H + '" fill="transparent" data-i="' + i + '"/>';
+  });
+  el.innerHTML = '<svg width="100%" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>';
+  el.querySelectorAll('rect[data-i]').forEach(rc => { const d = split[+rc.dataset.i];
+    rc.addEventListener('mousemove', e => showTip(e, '<b>' + longDay(d.day) + '</b><br>New: <b>' + d.new_players + '</b><br>Returning: <b>' + d.returning_players + '</b><br>Visits: ' + d.visits)); rc.addEventListener('mouseleave', hideTip); });
+}
+function countryTable(rows) {
+  if (!rows.length) { $('ctyTable').innerHTML = '<div class="empty">No data yet</div>'; return; }
+  const max = Math.max(...rows.map(r => r.players)) || 1;
+  $('ctyTable').innerHTML = '<div class="tbl-wrap"><table><tr><th>Country</th><th>Players</th><th>Visits</th><th>Matches</th><th>Finished</th><th>Returning</th><th>Avg session</th></tr>' +
+    rows.map(r => '<tr><td>' + flag(r.k) + ' ' + esc(cname(r.k)) + '</td><td><b>' + r.players + '</b><span class="cbar" style="width:' + Math.round(r.players / max * 60) + 'px"></span></td><td>' + r.visits + '</td><td>' + r.matches + '</td><td>' +
+      (r.matches ? Math.round(100 * r.finished / r.matches) + '%' : '–') + '</td><td>' + r.returning + (r.players ? ' <span style="color:var(--text-secondary)">(' + Math.round(100 * r.returning / r.players) + '%)</span>' : '') + '</td><td>' + (r.avg_min != null ? r.avg_min + ' min' : '–') + '</td></tr>').join('') + '</table></div>';
+}
+function niceStep(max) { const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return Math.max(1, (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p); }
+const shortDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const longDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+// ---------- page ----------
+function tiles(s) {
+  const t = s.totals, ret = s.retention || {}, done = t.matches_started ? Math.round(100 * t.matches_finished / t.matches_started) : 0;
+  const T = [
+    ['<span class="live-dot"></span>Playing now', t.players_now, 'active in the last 10 min'],
+    ['Players today', t.players_today, 'unique devices'],
+    ['Players (' + (days === 1 ? 'today' : days + ' days') + ')', t.players_period, t.returning_players + ' came back on another day'],
+    ['All-time players', t.players_all, 'since tracking began'],
+    ['Matches started', t.matches_started, done + '% finished'],
+    ['Avg session', t.avg_session_min != null ? t.avg_session_min + ' min' : '–', t.sessions + ' sessions'],
+    ['Next-day return', ret.d1 != null ? ret.d1 + '%' : '–', ret.d1_cohort ? 'of ' + ret.d1_cohort + ' new players' : 'needs a day of data'],
+    ['7-day return', ret.d7 != null ? ret.d7 + '%' : '–', ret.d7_cohort ? 'of ' + ret.d7_cohort + ' new players' : 'needs a week of data'],
+    ['Guide finished', s.help.opened ? Math.round(100 * s.help.finished / s.help.opened) + '%' : '–', s.help.opened + ' opened How to Play'],
+    ['Quick Smash avg', s.smash_avg ?? '–', 'runs per innings'],
+    ['vs Bot / Room record', (s.wins.won + s.wins.lost) ? s.wins.won + '–' + s.wins.lost : '–', 'players’ wins–losses'],
+    ['Night matches', s.night_share != null ? s.night_share + '%' : '–', 'of matches started']
+  ];
+  $('tiles').innerHTML = T.map(([k, v, sub]) => '<div class="tile"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + sub + '</div></div>').join('');
+}
+let feedAll = false;
+function feed(rows) {
+  $('feedMore').hidden = rows.length <= 12; $('feedMore').textContent = feedAll ? 'Show fewer' : 'Show all ' + rows.length;
+  rows = feedAll ? rows : rows.slice(0, 12);
+  if (!rows.length) { $('feed').innerHTML = '<div class="empty">No sessions yet. They appear here as people play.</div>'; return; }
+  $('feed').innerHTML = rows.map(r => {
+    const who = r.name ? esc(r.name) : 'Player <span class="tag">#' + esc(r.tag) + '</span>';
+    const bits = [];
+    if (r.starts) bits.push(r.starts + ' match' + (r.starts > 1 ? 'es' : '') + ' (' + (r.modes || []).map(m => MODE[m] || m).join(', ') + ')');
+    else bits.push('browsed, no match');
+    if (r.best != null) bits.push('best ' + r.best);
+    if (r.wins || r.losses) bits.push('W' + r.wins + ' L' + r.losses);
+    if (r.secs) bits.push(Math.max(1, Math.round(r.secs / 60)) + ' min');
+    const dev = [r.platform, r.browser].filter(Boolean).join(' · ');
+    return '<div class="row"><div class="flag" title="' + esc(cname(r.country)) + '">' + flag(r.country) + '</div>' +
+      '<div><div class="who">' + who + (r.live ? '<span class="badge live">LIVE</span>' : '') + (r.first_visit ? '<span class="badge new">NEW</span>' : '') + '</div>' +
+      '<div class="what">' + esc(cname(r.country)) + ' · ' + bits.join(' · ') + (dev ? ' · ' + esc(dev) : '') + '</div></div>' +
+      '<div class="when"><b>' + fmtWhen(r.started) + '</b>' + (dayKey(r.last) === dayKey(r.started) && (new Date(r.last) - new Date(r.started)) > 60000 ? 'until ' + fmtT(r.last) : '') + '</div></div>';
+  }).join('');
+}
+function render(s, f, m) {
+  tiles(s); feed(f);
+  if (m) { countryTable(m.countries || []); stackChart($('splitChart'), m.split || []); }
+  hbars($('countries'), s.countries.map(c => ({ label: flag(c.k) + ' ' + esc(cname(c.k)), a: c.v })), { limit: 12 });
+  const daily = s.daily || [];
+  lineChart($('dailyChart'), daily);
+  $('dailyTable').innerHTML = '<table><tr><th>Day</th><th>Players</th><th>New</th><th>Sessions</th><th>Started</th><th>Finished</th></tr>' +
+    daily.slice().reverse().map(d => '<tr><td>' + longDay(d.day) + '</td><td>' + d.players + '</td><td>' + d.new_players + '</td><td>' + d.sessions + '</td><td>' + d.starts + '</td><td>' + d.ends + '</td></tr>').join('') + '</table>';
+  barChart($('matchChart'), daily.map(d => shortDay(d.day)), daily.map(d => d.starts), daily.map(d => d.ends), i => '<b>' + longDay(daily[i].day) + '</b><br>Started: <b>' + daily[i].starts + '</b><br>Finished: <b>' + daily[i].ends + '</b>');
+  const hrs = s.hours || Array(24).fill(0);
+  barChart($('hourChart'), hrs.map((_, h) => h % 3 === 0 ? (h % 12 || 12) + (h < 12 ? 'a' : 'p') : ''), hrs, null, i => '<b>' + ((i % 12) || 12) + ':00 ' + (i < 12 ? 'am' : 'pm') + '</b><br>Matches started: <b>' + hrs[i] + '</b>');
+  hbars($('modes'), s.modes.map(m => ({ label: MODE[m.k] || esc(m.k), a: m.started, b: m.finished })));
+  hbars($('platforms'), s.platforms.map(p => ({ label: ({ mobile: '📱 Phone', desktop: '💻 Computer', tablet: '📟 Tablet' }[p.k] || esc(p.k)), a: p.v })));
+  hbars($('browsers'), s.browsers.map(p => ({ label: esc(p.k), a: p.v })));
+  hbars($('pitches'), s.pitches.map(p => ({ label: PITCH[p.k] || esc(p.k), a: p.v })));
+  hbars($('weathers'), s.weathers.map(p => ({ label: WEATHER[p.k] || esc(p.k), a: p.v })));
+  hbars($('refs'), s.refs.map(p => ({ label: esc(p.k), a: p.v })));
+  hbars($('gfx'), s.gfx.map(p => ({ label: esc(p.k).toUpperCase(), a: p.v })));
+  $('upd').textContent = 'Updated ' + fmtT(s.generated) + ' (Dhaka time) · refreshes every minute';
+}
+let lastData = null;
+async function load(silent) {
+  try {
+    const [s, f, m] = await Promise.all([rpc('sixes_stats', { p_key: KEY, p_days: days }), rpc('sixes_feed', { p_key: KEY, p_limit: 60 }), rpc('sixes_stats_more', { p_key: KEY, p_days: days })]);
+    lastData = [s, f, m];
+    try { localStorage.setItem('sixes_stats_key', KEY); } catch (e) {}
+    $('gate').hidden = true; $('app').hidden = false; render(s, f, m);
+  } catch (e) {
+    if (String(e.message).includes('bad key')) { $('app').hidden = true; $('gate').hidden = false; $('err').textContent = KEY ? 'Wrong key.' : ''; try { localStorage.removeItem('sixes_stats_key'); } catch (x) {} }
+    else if (!silent) $('err').textContent = 'Could not load: ' + e.message;
+  }
+}
+$('go').onclick = () => { KEY = $('key').value.trim(); load(); };
+$('key').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+$('refresh').onclick = () => load();
+$('feedMore').onclick = () => { feedAll = !feedAll; if (lastData) feed(lastData[1]); };
+$('logout').onclick = () => { try { localStorage.removeItem('sixes_stats_key'); } catch (e) {} KEY = ''; $('app').hidden = true; $('gate').hidden = false; };
+document.querySelectorAll('#range button').forEach(b => b.onclick = () => { days = +b.dataset.d; document.querySelectorAll('#range button').forEach(x => x.classList.toggle('on', x === b)); load(); });
+addEventListener('resize', () => { if (lastData) render(...lastData); });
+setInterval(() => { if (KEY && !document.hidden) load(true); }, 60000);
+if (KEY) load(true);
+</script>
+</body>
+</html>
