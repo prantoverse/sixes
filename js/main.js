@@ -1,10 +1,10 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612232253';
-import * as SIM from './sim.js?v=2612232253';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612232253';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612232253';
-import { joinRoom, makeCode } from './net.js?v=2612232253';
-import { initTracking, track } from './track.js?v=2612232253';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612232256';
+import * as SIM from './sim.js?v=2612232256';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612232256';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612232256';
+import { joinRoom, makeCode } from './net.js?v=2612232256';
+import { initTracking, track } from './track.js?v=2612232256';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');

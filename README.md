@@ -48,7 +48,7 @@ All players are fictional.
 - End of match: the lights dim and fireworks spell the winner's name (Quick Smash: your score).
 
 ## Player stats (owner only)
-- The game sends anonymous events to Supabase (`js/track.js`): visit, match start/end, quit, time played, guide, rooms, settings. Each device gets a random ID; country comes from the time zone (no IP addresses); a nickname is attached only if the player typed one. Browsers with Do Not Track / Global Privacy Control are skipped.
+- The game sends anonymous events to Supabase (`js/track.js`): visit, match start/end, quit, time played, guide, rooms, settings. Each device gets a random ID. When a session starts, Supabase looks up the city from the request's IP (ipinfo, cached 7 days by a salted one-way fingerprint) and throws the IP away; it is never stored. Country falls back to the time zone. A nickname is attached only if the player typed one. Players see a one-line note on the menu linking to `privacy.html`. Browsers with Do Not Track / Global Privacy Control are skipped.
 - Players can only write events. The numbers are read through `sixes_stats`, `sixes_stats_more` and `sixes_feed`, which need the owner's stats key.
 - Dashboard: `/stats.html` (not linked from the game, not indexed).
 
