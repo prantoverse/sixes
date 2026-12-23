@@ -99,8 +99,10 @@
       <button id="feedMore" class="more" hidden>Show all</button>
     </div>
     <div class="card c4">
-      <h2>Where players are</h2><div class="sub">Unique players, by country (from time zone)</div>
+      <h2>Where players are</h2><div class="sub">Unique players by country</div>
       <div class="hbar" id="countries"></div>
+      <h2 style="margin-top:14px">Top cities</h2><div class="sub">Unique players by city</div>
+      <div class="hbar" id="cities"></div>
     </div>
 
     <div class="card c12">
@@ -137,7 +139,7 @@
     <div class="card c4"><h2>Came from</h2><div class="sub">Where players clicked the link</div><div class="hbar" id="refs"></div></div>
     <div class="card c4"><h2>Graphics level</h2><div class="sub">What the device check picked</div><div class="hbar" id="gfx"></div></div>
   </div>
-  <div class="note">Counts start from when tracking went live (23 Dec 2026). No IP addresses are stored; country comes from each device's time zone setting. Browsers with Do Not Track are not counted.</div>
+  <div class="note">Counts start from when tracking went live (23 Dec 2026). No IP addresses are stored: the city is looked up when a session starts, then only the place name and a one-way fingerprint are kept. Browsers with Do Not Track are not counted.</div>
 </div>
 <div class="tip" id="tip"></div>
 
@@ -296,12 +298,13 @@ function feed(rows) {
     const dev = [r.platform, r.browser].filter(Boolean).join(' · ');
     return '<div class="row"><div class="flag" title="' + esc(cname(r.country)) + '">' + flag(r.country) + '</div>' +
       '<div><div class="who">' + who + (r.live ? '<span class="badge live">LIVE</span>' : '') + (r.first_visit ? '<span class="badge new">NEW</span>' : '') + '</div>' +
-      '<div class="what">' + esc(cname(r.country)) + ' · ' + bits.join(' · ') + (dev ? ' · ' + esc(dev) : '') + '</div></div>' +
+      '<div class="what">' + (r.city ? esc(r.city) + ', ' : '') + esc(cname(r.country)) + ' · ' + bits.join(' · ') + (dev ? ' · ' + esc(dev) : '') + '</div></div>' +
       '<div class="when"><b>' + fmtWhen(r.started) + '</b>' + (dayKey(r.last) === dayKey(r.started) && (new Date(r.last) - new Date(r.started)) > 60000 ? 'until ' + fmtT(r.last) : '') + '</div></div>';
   }).join('');
 }
-function render(s, f, m) {
+function render(s, f, m, c) {
   tiles(s); feed(f);
+  if (c) hbars($('cities'), c.map(x => ({ label: flag(x.country) + ' ' + esc(x.city) + (x.region && x.region !== x.city ? ' <span style="color:var(--text-secondary)">· ' + esc(x.region) + '</span>' : ''), a: x.players })), { limit: 10 });
   if (m) { countryTable(m.countries || []); stackChart($('splitChart'), m.split || []); }
   hbars($('countries'), s.countries.map(c => ({ label: flag(c.k) + ' ' + esc(cname(c.k)), a: c.v })), { limit: 12 });
   const daily = s.daily || [];
@@ -323,10 +326,10 @@ function render(s, f, m) {
 let lastData = null;
 async function load(silent) {
   try {
-    const [s, f, m] = await Promise.all([rpc('sixes_stats', { p_key: KEY, p_days: days }), rpc('sixes_feed', { p_key: KEY, p_limit: 60 }), rpc('sixes_stats_more', { p_key: KEY, p_days: days })]);
-    lastData = [s, f, m];
+    const [s, f, m, c] = await Promise.all([rpc('sixes_stats', { p_key: KEY, p_days: days }), rpc('sixes_feed', { p_key: KEY, p_limit: 60 }), rpc('sixes_stats_more', { p_key: KEY, p_days: days }), rpc('sixes_cities', { p_key: KEY, p_days: days })]);
+    lastData = [s, f, m, c];
     try { localStorage.setItem('sixes_stats_key', KEY); } catch (e) {}
-    $('gate').hidden = true; $('app').hidden = false; render(s, f, m);
+    $('gate').hidden = true; $('app').hidden = false; render(s, f, m, c);
   } catch (e) {
     if (String(e.message).includes('bad key')) { $('app').hidden = true; $('gate').hidden = false; $('err').textContent = KEY ? 'Wrong key.' : ''; try { localStorage.removeItem('sixes_stats_key'); } catch (x) {} }
     else if (!silent) $('err').textContent = 'Could not load: ' + e.message;
