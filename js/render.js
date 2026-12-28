@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612281514';
-import { Player, OUTLINE } from './players.js?v=2612281514';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612290039';
+import { Player, OUTLINE } from './players.js?v=2612290039';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -74,7 +74,7 @@ export const STANDS = [
   { name: 'BIYE BARI PAVILION', icon: '💍', bg: '#e8323c', fg: '#fff' }
 ];
 export function standAt(x, y) { const n = STANDS.length, a = (Math.atan2(y, x) + Math.PI * 2 + Math.PI / n) % (Math.PI * 2); return Math.floor(a / (Math.PI * 2) * n) % n; }
-let hemiRef = null, pitchMat = null, boardMatsRef = [], lampMats = [], glows = [];
+let spill = null, hemiRef = null, pitchMat = null, boardMatsRef = [], lampMats = [], glows = [];
 function buildStadium() {
   // grass
   const grass = canvasTex(1024, 1024, (g, w, h) => {
@@ -118,13 +118,26 @@ function buildStands() {
   rope.rotation.x = Math.PI / 2; rope.position.y = 0.1; scene.add(rope);
   // ad boards
   const words = [['SIXES!', '#ffe14a', '#111'], ['patiHash', '#ff3d6e', '#fff'], ['KABOOM', '#2f6bff', '#fff'], ['GULLY COLA', '#111', '#ffe14a']];
-  const boardMats = boardMatsRef = words.map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: canvasTex(256, 32, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = 'bold 24px Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, w / 2, h / 2 + 1); }), emissive: 0x222222, roughness: 0.6 }));
+  const boardMats = boardMatsRef = words.map(([t, bg, fg]) => new THREE.MeshStandardMaterial({ map: canvasTex(256, 32, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = 'bold 24px Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, w / 2, h / 2 + 1); }), emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6 }));
+  boardMats.forEach(m => { m.emissiveMap = m.map; });   // LED boards: they light up with their own artwork
   const N = 44, rB = R + 2;
   for (let i = 0; i < N; i++) {
     const a = (i + 0.5) / N * Math.PI * 2, wSeg = 2 * Math.PI * rB / N;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(wSeg * 0.98, 0.9), boardMats[i % 4]);
     m.position.copy(V(Math.cos(a) * rB, Math.sin(a) * rB, 0.45));
     m.lookAt(0, 0.45, 0); scene.add(m);
+  }
+  // light spill: a soft coloured glow on the grass in front of each board (only shows at night)
+  {
+    const pos = [], col = [], idx = [], c = new THREE.Color();
+    for (let i = 0; i < N; i++) {   // one quad per board, in that board's colour, fading towards the middle
+      c.set(words[i % 4][1]); const b = pos.length / 3;
+      for (const a of [i / N * Math.PI * 2, (i + 1) / N * Math.PI * 2]) for (const [rr, k] of [[rB - 0.1, 1], [rB - 3.2, 0]]) { const v = V(Math.cos(a) * rr, Math.sin(a) * rr, 0.06); pos.push(v.x, v.y, v.z); col.push(c.r * k, c.g * k, c.b * k); }
+      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+    spill = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    spill.visible = false; scene.add(spill);
   }
   // stands (lathe) + crowd
   const prof = [[R + 3.2, 0], [R + 3.3, 1.6], [R + 5, 1.6]];
@@ -459,10 +472,10 @@ function skyTex(top, mid, bot, stars) {
 let fxBudget = 1, SKY = null, rain = null, rainU = { uTime: { value: 0 } };
 let look = { night: false, weather: 'sunny', pitch: 'flat' }, lookTarget = null, cerem = 0, ceremTarget = 0;
 const LIGHT = {
-  day:      { crowd: 0.9, sunAmt: 1, hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0x222222 },
-  cloud:    { crowd: 0.72, sunAmt: 0.35, hemi: [0xd9e1ea, 0x55704a, 1.3], sun: [0xe2e8ef, 1.15], exp: 1.0, fog: 0xa9b4bf, sky: 'cloud', lamp: 1.6, glow: 0.12, board: 0x333333 },
-  night:    { crowd: 0.64, sunAmt: 0.2, hemi: [0x6a7fc4, 0x14200f, 0.42], sun: [0xeef3ff, 2.0], exp: 0.98, fog: 0x0a1230, sky: 'night', lamp: 4, glow: 0.9, board: 0x8a8a8a },
-  nightRain:{ crowd: 0.56, sunAmt: 0.15, hemi: [0x5f70a5, 0x121c10, 0.4], sun: [0xe2e9fb, 1.7], exp: 0.95, fog: 0x0c1226, sky: 'nightCloud', lamp: 4, glow: 0.8, board: 0x8a8a8a }
+  day:      { crowd: 0.9, sunAmt: 1, hemi: [0xeaf6ff, 0x4f8a3a, 1.5], sun: [0xfff4e0, 2.6], exp: 1.05, fog: 0xbfe3ff, sky: 'day', lamp: 1.2, glow: 0, board: 0.3, spill: 0 },
+  cloud:    { crowd: 0.72, sunAmt: 0.35, hemi: [0xd9e1ea, 0x55704a, 1.3], sun: [0xe2e8ef, 1.15], exp: 1.0, fog: 0xa9b4bf, sky: 'cloud', lamp: 1.6, glow: 0.12, board: 0.55, spill: 0.08 },
+  night:    { crowd: 0.64, sunAmt: 0.2, hemi: [0x6a7fc4, 0x14200f, 0.42], sun: [0xeef3ff, 2.0], exp: 0.98, fog: 0x0a1230, sky: 'night', lamp: 4, glow: 0.9, board: 1.5, spill: 0.2 },
+  nightRain:{ crowd: 0.56, sunAmt: 0.15, hemi: [0x5f70a5, 0x121c10, 0.4], sun: [0xe2e9fb, 1.7], exp: 0.95, fog: 0x0c1226, sky: 'nightCloud', lamp: 4, glow: 0.8, board: 1.35, spill: 0.17 }
 };
 function buildExtras() {
   SKY = { day: skyTexture(), cloud: skyTex('#7f8c99', '#aab4be', '#d4dae0'), night: skyTex('#02040e', '#0b1638', '#24345e', true), nightCloud: skyTex('#05070f', '#141b2e', '#2a3348') };
@@ -496,7 +509,8 @@ function applyLight(L) {
   renderer.toneMappingExposure = L.exp; scene.fog.color.setHex(L.fog); scene.background = SKY[L.sky];
   lampMats.forEach(m => { m.emissiveIntensity = L.lamp; });
   glows.forEach(g => { g.material.opacity = L.glow; });
-  boardMatsRef.forEach(m => m.emissive.setHex(L.board));
+  boardMatsRef.forEach(m => { m.emissiveIntensity = L.board; });
+  if (spill) { spill.material.opacity = L.spill; spill.visible = L.spill > 0; }
   crowdU.uLight.value = L.crowd; crowdU.uSunAmt.value = L.sunAmt;
   crowdU.uSun.value.copy(sunRef.position).sub(sunRef.target.position).normalize();
   document.body.classList.toggle('nightLook', L === LIGHT.night || L === LIGHT.nightRain);
