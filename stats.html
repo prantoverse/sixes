@@ -153,7 +153,7 @@ try { KEY = localStorage.getItem('sixes_stats_key') || ''; } catch (e) {}
 
 const rpc = (fn, args) => fetch(CFG.supabaseUrl + '/rest/v1/rpc/' + fn, {
   method: 'POST', headers: { apikey: CFG.supabaseKey, Authorization: 'Bearer ' + CFG.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(args)
-}).then(async r => { if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'bad key' : 'error ' + r.status); return r.json(); });
+}).then(async r => { if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'bad key' : 'error ' + r.status); const j = await r.json(); if (j && j.error === 'bad key') throw new Error('bad key'); return j; });
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const flag = cc => cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : '🌐';
@@ -331,7 +331,7 @@ async function load(silent) {
     try { localStorage.setItem('sixes_stats_key', KEY); } catch (e) {}
     $('gate').hidden = true; $('app').hidden = false; render(s, f, m, c);
   } catch (e) {
-    if (String(e.message).includes('bad key')) { $('app').hidden = true; $('gate').hidden = false; $('err').textContent = KEY ? 'Wrong key.' : ''; try { localStorage.removeItem('sixes_stats_key'); } catch (x) {} }
+    if (String(e.message).includes('bad key')) { $('app').hidden = true; $('gate').hidden = false; $('err').textContent = KEY ? 'Wrong key (too many tries locks you out for 15 minutes).' : ''; try { localStorage.removeItem('sixes_stats_key'); } catch (x) {} }
     else if (!silent) $('err').textContent = 'Could not load: ' + e.message;
   }
 }

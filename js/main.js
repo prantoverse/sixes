@@ -1,10 +1,11 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612232256';
-import * as SIM from './sim.js?v=2612232256';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612232256';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612232256';
-import { joinRoom, makeCode } from './net.js?v=2612232256';
-import { initTracking, track } from './track.js?v=2612232256';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612281004';
+import * as SIM from './sim.js?v=2612281004';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612281004';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612281004';
+import { joinRoom, makeCode } from './net.js?v=2612281004';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612281004';
+import { initTracking, track } from './track.js?v=2612281004';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -88,6 +89,7 @@ function realStartMatch(mode, teams, firstBat, overs) {
   M = { mode, teams, overs, inn: [], cur: 0, stats: {}, result: null, pp: mode === 'smash' ? 1 : PP_OVERS, to: [false, false], cond: pendingCond || SIM.rollConditions(isNight()) };
   pendingCond = null; SIM.setConditions(M.cond); setLook(M.cond); updateCondChip();
   M.t0 = performance.now();
+  acBegin(mode, overs, null);
   track('match_start', mode, { overs, pitch: M.cond.pitch, weather: M.cond.weather, night: !!M.cond.night });
   M.inn.push(newInnings(firstBat, 1 - firstBat, null));
   hideAll(); $('hud').classList.remove('hide'); $('quit').classList.remove('hide'); $('quit').textContent = mode === 'room' ? '⏱' : '⏸';
@@ -177,7 +179,7 @@ function snapHome() { for (let i = 0; i < 5; i++) { const f = fielders[i]; f.x =
 // ================= bowling =================
 function startDelivery(d) {
   umpSignal = null;
-  D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0;
+  D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0; acTier = null; acDt = null;
   applyHand(false); snapHome();
   fielders[5].x = d.rx * 1.4; fielders[5].y = -24;
   $('bowlbar').classList.add('hide'); hint('');
@@ -244,7 +246,7 @@ function humanBowl(target, speed = 0.6) {
   d.label = label; moveSlot = 0;
   // cutters and big-turners come out slower and loopier
   if (lvl === 2) { const k = spin ? 1.07 : 1.12; d.T *= k; d.t1 *= k; d.kmh = Math.round(d.kmh / k); d.win *= 0.92; if (spin) d.extraZ += 0.3; }
-  if (room) room.send('bowl', { D: d, bowler: cur().curBowler, homes: cur().homes, over: cur().over, ball: cur().balls });
+  if (room) { d.seed = (Math.random() * 4294967296) >>> 0; room.send('bowl', { D: d, bowler: cur().curBowler, homes: cur().homes, over: cur().over, ball: cur().balls }); }
   startDelivery(d);
 }
 function showBowlUI() {
@@ -267,7 +269,7 @@ function humanSwing(aim, tAt) {
   swung = true; swingT = now; swingAim = { theta: aim.theta, loft: aim.loft, block: aim.defend };
   const dt = ((tAt != null ? tAt : gameNow()) - stateT0) - D.T;
   const tier = SIM.timingTier(dt, D, striker(), bowlerP(), aim.defend, assistMul());
-  lastSwingDt = dt;
+  lastSwingDt = dt; acTier = tier; acDt = dt;
   showTiming(tier, dt); sfx('woosh');
   if (tier !== 'miss') pending = { tier, dt, aim };
 }
@@ -276,8 +278,8 @@ function doLaunch(tier, dt, aim) {
   const p0 = { x: b.x, y: b.y, z: Math.max(0.3, b.z) };
   const { v, big } = SIM.shotVelocity(tier, dt, aim, D, striker());
   if (tier !== 'block' && tier !== 'edge') cur().hist[clamp(Math.floor((aim.theta / DEG + 120) / 20), 0, 11)] += 1;
-  startHit(SIM.simulate(p0, v, tier, fielders), big);
-  if (room && localBats()) room.send('res', { launch: { p0, v, tier, big }, kind: HIT.kind, runs: HIT.runs, dist: HIT.dist || 0, extra: D.noBall ? 'nb' : null });
+  startHit(SIM.simulate(p0, v, tier, room ? simField() : fielders, null, room && D.seed != null ? SIM.seeded(D.seed) : Math.random), big);
+  if (room && localBats()) room.send('res', { launch: { p0, v, tier, big, dt }, kind: HIT.kind, runs: HIT.runs, dist: HIT.dist || 0, extra: D.noBall ? 'nb' : null });
 }
 function startHit(h, big) {
   HIT = h; HIT.big = big || h.kind === 'six';
@@ -359,6 +361,9 @@ function clampTarget(p) { if (!p) return null; return { x: clamp(p.x, -1.4, 1.4)
 // ================= scoring =================
 function applyBall(o) {
   const I = cur(), bt = batTeam(), bw = bowlTeam();
+  // anti-cheat log (what the human did this ball, and what came of it)
+  { const side = bt.side === 'human' ? 'bat' : bw.side === 'human' ? 'bowl' : '';
+    acBall({ inn: M.cur, side, tier: side === 'bat' ? (HIT ? HIT.tier : acTier) : null, dt: side === 'bat' ? acDt : null, r: o.runs, x: o.extra, o: o.out, bi: I.striker, wi: I.curBowler }); }
   const sb = I.b[I.striker], spl = bt.players[I.striker], bpl = bw.players[I.curBowler];
   const fig = I.fig[I.curBowler] || (I.fig[I.curBowler] = { balls: 0, runs: 0, wkts: 0, dots: 0 });
   const legal = !o.extra, ex = o.extra ? 1 : 0, runsBefore = I.runs, batBefore = sb.runs, figBefore = { runs: fig.runs, wkts: fig.wkts };
@@ -544,7 +549,8 @@ function deliveryUpdate(dt) {
   if (side === 'remote') {
     if (remoteRes && remoteRes.launch && st >= D.T - 0.05) {
       const r = remoteRes; remoteRes = null; swung = true; swingT = now - 0.12; swingAim = { theta: Math.atan2(r.launch.v.x, -r.launch.v.y), loft: r.launch.v.z > 6 ? 0.8 : 0, block: r.launch.tier === 'block' };
-      startHit(SIM.simulate(r.launch.p0, r.launch.v, r.launch.tier, fielders, { kind: r.kind, runs: r.runs, dist: r.dist }), r.launch.big);
+      const mine = peerCheck(r);   // re-run the shot with the shared seed: null if theirs checks out
+      startHit(mine || SIM.simulate(r.launch.p0, r.launch.v, r.launch.tier, fielders, { kind: r.kind, runs: r.runs, dist: r.dist }), r.launch.big);
       HIT.extra = r.extra || null;
       return;
     }
@@ -645,6 +651,35 @@ function hitUpdate(dt) {
 }
 
 // ================= remote (room) =================
+// room anti-cheat: the bowler's side replays each shot with the ball's shared seed and its own fielders.
+// A result that doesn't match (or a shot faster than the game allows) is replaced by the replay.
+// Perfect timing that is too exact over many balls gets flagged.
+// fielders at their set positions: identical on both screens, so a replay gives the same answer
+const simField = () => fielders.map(f => ({ ...f, x: f.hx != null ? f.hx : f.x, y: f.hy != null ? f.hy : f.y }));
+function peerWarn(kind, msg) {
+  if (!M) return;
+  M.peer = M.peer || { bad: 0, warned: {}, perf: [] };
+  if (!M.peer.warned[kind]) { M.peer.warned[kind] = true; banner('⚠️ CHECK', msg, '#b45309'); }
+  track('room', 'room', { cheat: kind });
+}
+function peerCheck(r) {
+  M.peer = M.peer || { bad: 0, warned: {}, perf: [] };
+  const L = r.launch;
+  if (L.tier === 'perfect' && typeof L.dt === 'number') {
+    M.peer.perf.push(L.dt);
+    const P = M.peer.perf;
+    if (P.length >= 10) { const m = P.reduce((a, b) => a + b, 0) / P.length, sd = Math.sqrt(P.reduce((a, b) => a + (b - m) ** 2, 0) / P.length); if (sd < 0.004) peerWarn('robot', 'Opponent\'s timing is too perfect to be human'); }
+  }
+  if (!SIM.launchOk(L.tier, L.v)) { M.peer.bad++; peerWarn('launch', 'Opponent\'s shot was impossible: replaced with a dot ball'); return SIM.simulate(L.p0, { x: 0, y: -3, z: 0 }, 'block', simField(), null, SIM.seeded(D.seed || 1)); }
+  if (D.seed == null) return null;
+  const mine = SIM.simulate(L.p0, L.v, L.tier, simField(), null, SIM.seeded(D.seed));
+  if (mine.kind !== r.kind || mine.runs !== r.runs) {
+    M.peer.bad++;
+    if (M.peer.bad >= 2) peerWarn('result', 'Opponent\'s results don\'t add up: using the replay');
+    return mine;
+  }
+  return null;
+}
 function applyRemoteBowl(m) {
   const I = cur();
   if (I.curBowler !== m.bowler || fielders.length < 6 || JSON.stringify(I.homes) !== JSON.stringify(m.homes)) {
@@ -653,6 +688,7 @@ function applyRemoteBowl(m) {
     if (newOver) banner('OVER ' + (I.over + 1), bowlerP().name + (I.over < ppOv() ? ' · POWERPLAY' : ''), I.over < ppOv() ? '#ff3d6e' : '#111');
   }
   hint('');
+  if (SIM.sanitizeDelivery(m.D)) peerWarn('bowl', '⚠️ Opponent\'s delivery was out of range: corrected');
   startDelivery(m.D);
 }
 
@@ -943,7 +979,7 @@ function updateHUD() {
 }
 // ---------- timing ring (batting guide): closes on the bat at the perfect moment ----------
 const assistMul = () => profile.assist !== false ? 1.3 : 1;
-let lastSwingDt = null, tbarKey = null;
+let lastSwingDt = null, tbarKey = null, acTier = null, acDt = null;
 function timingBar() {
   const bar = $('tbar');
   const on = M && localBats() && D && (state === 'delivery' || (state === 'hit' || state === 'result') && lastSwingDt != null);
@@ -1251,6 +1287,9 @@ function endMatch() {
     if (M.mode === 'bot') { if (winner < 0) profile.record.t++; else if (winner === human) profile.record.w++; else profile.record.l++; }
     if (winner === human) { crowdCheer(1); burstConfetti(0, 0, 3, 300, 12); }
   }
+  // anti-cheat: send the ball-by-ball log for checking (in the background)
+  { const hi = M.teams.findIndex(t => t.side === 'human');
+    M.acP = acEnd({ runs: M.inn[0].runs, wkts: M.inn[0].wkts, name: (profile.name || '').trim(), squad: (M.teams[hi] ? M.teams[hi].players : []).map(pl => ({ id: pl.id, s: pl.s })) }); }
   // analytics: result from my side
   { const hi = M.teams.findIndex(t => t.side === 'human'); let result = null;
     if (M.mode !== 'smash' && M.inn[1]) { const I1x = M.inn[1]; result = I1x.runs === I1x.target - 1 ? 'tied' : ((I1x.runs >= I1x.target ? I1x.bat : I1x.bowl) === hi ? 'won' : 'lost'); }
@@ -1302,12 +1341,7 @@ const LB = {
     const r = await fetch(CFG.supabaseUrl + '/rest/v1/sixes_scores?select=name,score,wickets,sixes&order=score.desc,created_at.asc&limit=10', { headers: this.h() });
     if (!r.ok) throw new Error('lb ' + r.status); return r.json();
   },
-  async submit(e) {
-    const loc = this.local(); loc.push(e); loc.sort((a, b) => b.score - a.score); localStorage.setItem('sixes_local', JSON.stringify(loc.slice(0, 10)));
-    if (!this.on) return;
-    const r = await fetch(CFG.supabaseUrl + '/rest/v1/sixes_scores', { method: 'POST', headers: { ...this.h(), Prefer: 'return=minimal' }, body: JSON.stringify(e) });
-    if (!r.ok) throw new Error('post ' + r.status);
-  }
+  saveLocal(e) { const loc = this.local(); loc.push(e); loc.sort((a, b) => b.score - a.score); try { localStorage.setItem('sixes_local', JSON.stringify(loc.slice(0, 10))); } catch (x) {} }
 };
 // ---------- name filter: hate symbols, slurs, gali (English + Bangla), incl. l33t spellings ----------
 const BAD = /(hitler|nazi(?![amr])|heil|1488|kkk|isis|nigg|n1gg|fag(?!un)|cunt|bitch|fuck|whore|slut|khanki|chudi|chuda|choda|chudir|bokachod|bainchod|madarchod|motherchod|harami|shuorer|shuar|kuttarbach|rapist)/;
@@ -1329,8 +1363,15 @@ $('submit').onclick = async () => {
   if (!nameOk(name)) { $('submit').textContent = 'NAME NOT ALLOWED'; setTimeout(() => $('submit').textContent = 'POST', 1800); return; }
   profile.name = name; saveProfile(profile);
   $('submit').disabled = true; $('submit').textContent = '…';
-  try { await LB.submit({ name, score: I.runs, wickets: I.wkts, sixes: I.sixes, balls: Math.max(1, I.balls) }); M.posted = true; $('submit').textContent = 'POSTED!'; }
-  catch (e) { $('submit').disabled = false; $('submit').textContent = 'RETRY'; }
+  LB.saveLocal({ name, score: I.runs, wickets: I.wkts, sixes: I.sixes });
+  try {
+    if (M.acP) await M.acP;
+    await acPost(name); M.posted = true; $('submit').textContent = 'POSTED!';
+  } catch (e) {
+    const why = { 'not verified': 'NOT VERIFIED', 'name not allowed': 'NAME NOT ALLOWED', 'already posted': 'POSTED!', 'too late': 'TOO LATE' }[e.message];
+    if (why) { M.posted = e.message === 'already posted'; $('submit').textContent = why; if (e.message === 'not verified') ticker('⚠️ This score could not be verified, so it stays off the global board.'); }
+    else { $('submit').disabled = false; $('submit').textContent = 'RETRY'; }
+  }
   renderLB('lbOver');
 };
 $('share').onclick = async () => {
@@ -1751,3 +1792,5 @@ addEventListener('keydown', e => {
 
 // anonymous analytics (see js/track.js)
 initTracking(CFG, HALL.dev(), () => getQuality(), () => { const n = (profile.name || '').trim(); return n && n !== 'Player' && nameOk(n) ? n : ''; });
+
+initAC(CFG, HALL.dev());

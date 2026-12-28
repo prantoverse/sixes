@@ -1,5 +1,5 @@
 // Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
-import { fx } from './data.js?v=2612232256';
+import { fx } from './data.js?v=2612281004';
 
 export const R = 38, RING = 17, G = 9.81;   // small 6-a-side ground; RING = inner-circle radius around each set of stumps
 // the inner ring is a 'stadium' shape: semicircles round each end's stumps joined by straight lines
@@ -23,6 +23,25 @@ export const BPO = 6, MAX_WKTS = 5, RETIRE = 31, PP_OVERS = 2, MAX_OVERS_PER_BOW
 export const REACTION = 0.3;
 export const DEG = Math.PI / 180;
 export const rand = (a, b) => a + Math.random() * (b - a);
+// seeded random (mulberry32): both players in a room roll the same fielding luck for a ball, so a result can be re-checked
+export function seeded(seed) { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// a delivery from the other player: keep every value inside what the game can really produce
+const LIM = { T: [0.7, 1.9], win: [0.45, 1.3], cx: [-1.95, 1.95], zc: [0.05, 2.2], turn: [-1.6, 1.6], swing: [-1.6, 1.6], extraZ: [0, 2], bx: [-2.6, 2.6], by: [-2.5, 9.8] };
+export function sanitizeDelivery(d) {
+  let bad = false;
+  for (const k in LIM) { const v = d[k]; if (typeof v !== 'number' || !isFinite(v)) { if (k === 'T' || k === 'win') { d[k] = k === 'T' ? 1.1 : 1; bad = true; } continue; } const c = clamp(v, LIM[k][0], LIM[k][1]); if (c !== v) { d[k] = c; bad = true; } }
+  if (!(d.t1 > 0.15 && d.t1 < d.T)) { d.t1 = clamp(d.t1 || d.T * 0.6, 0.2, d.T * 0.95); bad = true; }
+  return bad;
+}
+// launch speed a shot of this tier can really have (with the strongest batter stats)
+export function launchOk(tier, v) {
+  const sp = Math.hypot(v.x, v.y, v.z);
+  if (!isFinite(sp)) return false;
+  if (tier === 'perfect') return sp >= 30.5 && sp <= 46;
+  if (tier === 'block') return sp <= 7;
+  if (tier === 'edge') return sp <= 25;
+  return sp <= 36;
+}
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const pick = a => a[(Math.random() * a.length) | 0];
@@ -275,7 +294,7 @@ export function shotVelocity(tier, dt, aim, D, batter) {
 
 // fielders: [{x,y,role:'field'|'keeper'|'bowler', pl}]
 const reactOf = f => f.role === 'keeper' ? 0.08 : REACTION;
-export function simulate(p0, v0, tier, fielders, forced) {
+export function simulate(p0, v0, tier, fielders, forced, rng = Math.random) {
   const dt = 1 / 60, path = [];
   let x = p0.x, y = p0.y, z = p0.z, vx = v0.x, vy = v0.y, vz = v0.z, air = true, rolling = false, cross = -1, kind = null, land = -1;
   for (let i = 0; i < 600; i++) {
@@ -313,8 +332,8 @@ export function simulate(p0, v0, tier, fielders, forced) {
       // regulation catches stick; only hard, last-second chances go down
       const base = fl.role === 'keeper' ? 0.88 : best.margin > 0.6 ? 0.97 : best.margin > 0.25 ? 0.91 : 0.72;
       const p = clamp(base + fx.catchBonus(fl.pl) - Math.min(0.2, Math.max(0, sp - 24) * 0.015) - (WC().catchPen || 0), 0.4, 0.98);
-      res.kind = Math.random() < p ? 'caught' : 'dropped';
-      res.runs = res.kind === 'dropped' ? (Math.random() < 0.6 ? 1 : 0) : 0;
+      res.kind = rng() < p ? 'caught' : 'dropped';
+      res.runs = res.kind === 'dropped' ? (rng() < 0.6 ? 1 : 0) : 0;
     } else {
       const s = best.s, throwT = 0.4 + Math.hypot(s.x, s.y - BAT.y) / 28, total = s.t + throwT;
       res.kind = 'run'; res.throwT = throwT;

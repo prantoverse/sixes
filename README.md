@@ -52,5 +52,14 @@ All players are fictional.
 - Players can only write events. The numbers are read through `sixes_stats`, `sixes_stats_more` and `sixes_feed`, which need the owner's stats key.
 - Dashboard: `/stats.html` (not linked from the game, not indexed).
 
+## Anti-cheat
+- **Match tickets:** every match asks the server for a ticket (`sixes_match_begin`). At the end the game sends a ball-by-ball log (`sixes_match_end`): what the player did each ball (shot quality, timing error), the runs, extras and wickets. The server checks it: realistic time between balls and for the whole match, totals that add up, timing that fits each shot (a perfect must be a six, a miss can't score), no more balls or wickets than allowed.
+- **Verdicts:** `ok`, `flagged` (suspicious: inhumanly exact timing over many perfects, player stats that jumped or are out of range) or `rejected` (impossible).
+- **Leaderboard:** players can't write to `sixes_scores` any more. `sixes_post_score` only accepts a verified Quick Smash match, once, within 30 minutes, and writes the numbers from the server's own copy of the match.
+- **Hall of Fame / Shame** totals are counted on the server from verified matches; the game can only set the display name.
+- **Rooms:** locked to the first two players (anyone else who joins the code is ignored). Each ball carries a random seed; the bowler's side replays the batter's shot with the same seed and fielders and uses its own result if theirs doesn't match. Impossible shot speeds become dot balls; tampered deliveries are clamped; robotic timing is flagged.
+- **Analytics spam:** per-connection limits (900 events and 15 new devices an hour).
+- **Stats key:** long random key; 8 wrong tries from one connection locks it out for 15 minutes.
+
 ## Deploying
 Run `python3 tools/bump.py` before each commit. It stamps file links with a version so players get the new files instead of cached old ones.

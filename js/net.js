@@ -19,7 +19,8 @@ function localRoom(code, me) {
   bc.onmessage = ({ data: m }) => {
     if (!m || m.from === me.id) return;
     if (m.kind === 'here') { if (!room.peer) { room.peer = { id: m.from, name: m.name }; post({ kind: 'here', from: me.id, name: me.name }); room.handlers.peer && room.handlers.peer(room.peer); } return; }
-    if (m.kind === 'gone') { room.peer = null; room.handlers.left && room.handlers.left(); return; }
+    if (m.kind === 'gone') { if (room.peer && m.from !== room.peer.id) return; room.peer = null; room.handlers.left && room.handlers.left(); return; }
+    if (room.peer && m.from !== room.peer.id) return;   // locked to the two players
     const h = room.handlers[m.type]; if (h) h(m.data, m.from);
   };
   setTimeout(() => post({ kind: 'here', from: me.id, name: me.name }), 60);
@@ -34,12 +35,13 @@ export async function joinRoom(cfg, code, me) {
   const room = { code: code.toUpperCase(), me, peer: null, handlers: {}, on(t, f) { this.handlers[t] = f; return this; } };
   ch.on('broadcast', { event: 'msg' }, ({ payload }) => {
     if (!payload || payload.from === me.id) return;
+    if (room.peer && payload.from !== room.peer.id) return;   // locked: anyone else who joins the code is ignored
     const h = room.handlers[payload.type]; if (h) h(payload.data, payload.from);
   });
   ch.on('presence', { event: 'sync' }, () => {
     const st = ch.presenceState(), ids = Object.keys(st).filter(k => k !== me.id);
     if (ids.length && !room.peer) { room.peer = st[ids[0]][0]; room.handlers.peer && room.handlers.peer(room.peer); }
-    if (!ids.length && room.peer) { room.peer = null; room.handlers.left && room.handlers.left(); }
+    if (room.peer && !ids.includes(room.peer.id)) { room.peer = null; room.handlers.left && room.handlers.left(); }
     room.count = Object.keys(st).length;
   });
   await new Promise((res, rej) => {
