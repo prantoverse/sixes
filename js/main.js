@@ -1,11 +1,11 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612290039';
-import * as SIM from './sim.js?v=2612290039';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612290039';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612290039';
-import { joinRoom, makeCode } from './net.js?v=2612290039';
-import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612290039';
-import { initTracking, track } from './track.js?v=2612290039';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612290057';
+import * as SIM from './sim.js?v=2612290057';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612290057';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612290057';
+import { joinRoom, makeCode } from './net.js?v=2612290057';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612290057';
+import { initTracking, track } from './track.js?v=2612290057';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -92,7 +92,7 @@ function realStartMatch(mode, teams, firstBat, overs) {
   acBegin(mode, overs, null);
   track('match_start', mode, { overs, pitch: M.cond.pitch, weather: M.cond.weather, night: !!M.cond.night });
   M.inn.push(newInnings(firstBat, 1 - firstBat, null));
-  hideAll(); $('hud').classList.remove('hide'); $('quit').classList.remove('hide'); $('quit').textContent = mode === 'room' ? '⏱' : '⏸';
+  hideAll(); $('hud').classList.remove('hide'); $('quit').classList.remove('hide'); $('sledgeBtn').classList.remove('hide'); $('quit').textContent = mode === 'room' ? '⏱' : '⏸';
   fx_ = []; trail = []; trailA = 0;
   beginInnings();
 }
@@ -362,7 +362,7 @@ function clampTarget(p) { if (!p) return null; return { x: clamp(p.x, -1.4, 1.4)
 
 // ================= scoring =================
 function applyBall(o) {
-  const I = cur(), bt = batTeam(), bw = bowlTeam();
+  const I = cur(), bt = batTeam(), bw = bowlTeam(); lastRuns = o.out ? 'W' : o.runs;
   // anti-cheat log (what the human did this ball, and what came of it)
   { const side = bt.side === 'human' ? 'bat' : bw.side === 'human' ? 'bowl' : '';
     acBall({ inn: M.cur, side, tier: side === 'bat' ? (HIT ? HIT.tier : acTier) : null, dt: side === 'bat' ? acDt : null, r: o.runs, x: o.extra, o: o.out, bi: I.striker, wi: I.curBowler }); }
@@ -813,6 +813,48 @@ const SLEDGE = {
   notout: ['Bachli! Agami ball-e dekha hobe 😤']
 };
 const sledge = k => Math.random() < 0.85 ? pick(SLEDGE[k]) : '';
+// ---------- player sledging: press Z (or the 🗣️ button) to talk trash; the other side talks back ----------
+const TRASH = {
+  bat: ['Ei speed-e to amar rickshaw-o chole 🛺', 'Bowling na, cha bananor speed 🍵', 'Next ball ta Fuchka Corner-e pathabo 🥟', 'Mama, ball ta ektu jore de, ghum ashe 😴', 'Field ta abar shajao, kaj hobe na', 'Tor bowling dekhe keeper-o hashe 😂', 'Ei over-e 36 hobe, likhe rakh ✍️', 'Bowling coach ke? Taka ferot chao', 'Line-length khujte Google Maps lagbe? 🗺️', 'Ami ekhane ghumaite ashsi, tui jagaite parbi na'],
+  batBrag: ['Ball ta khuje pais? 🔭', 'Abar ashbo, ready thak 😎', 'Next one bigger, promise 💥', 'DJ Bhai, gaan chalao! 🎶', 'Eita to warm-up chilo mama'],
+  bowl: ['Bat ta ki dhar korsish? 🏏', 'Stump ta ektu dekhe rakh, shesh bar 👋', 'Ei ball-e bari jabi, bag gochha 🎒', 'Tor footwork dekhe stump-o hashe', 'Helmet ta shokto kore bandh 🪖', 'Next ball ta tor jonno special 🎁', 'Shot khelbi, na shudhu darai thakbi?', 'Ball dekhle chokh bondho koros naki? 🙈', 'Tor average amar bowling speed-er cheye kom', 'Pavilion-er rasta ta mone ase to?'],
+  bowlBrag: ['Ball ta dekhechis? Ami-o dekhi nai 😏', 'Ar ekta erokom, tarpor bari 👋', 'Bat ta ki decoration? 🎀', 'Sweet spot khujte khujte match shesh 😂', 'Ki holo, bhoy paisos? 😈']
+};
+const COMEBACK = {   // the other side's reply
+  bat: ['Bola sohoj, khela kothin 😤', 'Wait kor, stump uraitesi', 'Kotha kom, bat chalao', 'Ei kotha scoreboard-e dekhao'],
+  batBrag: ['Ekta lucky shot, eto lafalafi? 🙄', 'Next ball-e dekha hobe', 'Chhakka marle-o tui out hobi'],
+  bowl: ['Ball kor age, kotha pore 😴', 'Tor ball Rickshaw Garage-e jabe', 'Eto kotha bolle over shesh hobe na', 'Haha, bhoy pailam na 😂'],
+  bowlBrag: ['Ekta dot ball-e eto? 🙄', 'Ar ekta dao, sixer hobe', 'Luck chilo, skill na']
+};
+let trashUntil = 0, lastRuns = null;
+function mySide() { return localBats() ? 'bat' : localBowls() ? 'bowl' : null; }
+function speakerPos(side) { if (side === 'bat') return [BAT.x, BAT.y, 2.3]; const b = fielders[5]; return b ? [b.x, b.y, 2.4] : [0, -10, 2.4]; }
+function speechBubble(side, txt, who, mine) {
+  const [x, y, z] = speakerPos(side); let [sx, sy, sz] = worldToScreen(x, y, z);
+  // speaker off screen (e.g. the bowler behind the batting camera): talk from the side
+  if (!(sz < 1 && sx > 0 && sx < innerWidth && sy > 40 && sy < innerHeight - 60)) { sx = innerWidth * (side === 'bat' ? 0.3 : 0.7); sy = innerHeight * 0.3; }
+  for (const o of document.querySelectorAll('.trash')) { const r = o.getBoundingClientRect(); if (Math.abs(r.left + r.width / 2 - sx) < 230 && Math.abs(r.bottom - (sy - 12)) < 70) sy = r.top - 14; }   // stack above, never on top
+  const el = document.createElement('div'); el.className = 'trash' + (mine ? ' mine' : '');
+  el.style.left = Math.max(110, Math.min(innerWidth - 110, sx)) + 'px'; el.style.top = Math.max(50, sy - 12) + 'px';
+  el.innerHTML = '<b>' + who + '</b>' + txt;
+  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2800);
+}
+function talkTrash() {
+  const side = mySide();
+  if (!side || frozen || nowMs() < trashUntil || state === 'end') return;
+  trashUntil = nowMs() + 6000; $('sledgeBtn').classList.add('cool'); setTimeout(() => $('sledgeBtn').classList.remove('cool'), 6000);
+  const brag = side === 'bat' ? lastRuns >= 4 : lastRuns === 0 || lastRuns === 'W';
+  const kind = side + (brag && Math.random() < 0.7 ? 'Brag' : ''), i = (Math.random() * TRASH[kind].length) | 0;
+  speechBubble(side, TRASH[kind][i], 'YOU', true);
+  sfx('ooh'); crowdCheer(0.25); M.sledges = (M.sledges || 0) + 1;
+  if (room) { room.send('trash', { kind, i, side }); return; }
+  // the bot doesn't take it lying down
+  if (Math.random() < 0.65) setTimeout(() => { if (M && !frozen) speechBubble(side === 'bat' ? 'bowl' : 'bat', pick(COMEBACK[kind]), side === 'bat' ? 'BOWLER' : 'BATTER', false); }, 1500);
+}
+function remoteTrash(d) {
+  if (!M || !TRASH[d.kind] || !TRASH[d.kind][d.i]) return;   // fixed lines only: nothing typed travels between players
+  speechBubble(d.side === 'bat' ? 'bat' : 'bowl', TRASH[d.kind][d.i], 'THEM', false); sfx('ooh'); crowdCheer(0.25);
+}
 // ---------- FX queue: event pop-ups show instantly; banners queue behind them instead of stacking ----------
 let bannerQ = [], bannerUntil = 0, comicUntil = 0;
 const nowMs = () => performance.now();
@@ -1333,7 +1375,7 @@ function toMenu() {
   clearTimeout(fwTimer); fwUntil = 0; $('fwTitle').classList.remove('show'); fireworksStop(); ceremony(false); SIM.setConditions(null); setWearLook(0, 'flat'); menuLook();
   M = null; state = 'menu'; HIT = null; D = null; fielders = []; trail = []; stumpsHit = null; timeScale = 1;
   bannerQ = []; celeb = null; celebrateUntil = 0;
-  $('hud').classList.add('hide'); $('quit').classList.add('hide'); hint(''); ticker('');
+  $('hud').classList.add('hide'); $('quit').classList.add('hide'); $('sledgeBtn').classList.add('hide'); hint(''); ticker('');
   setTeams(0x2f6bff, 0xffe14a, 0x1fbf5f, 0xe8323c);
   show('menu'); refreshMenu(); renderLB('lbMenu');
 }
@@ -1360,7 +1402,7 @@ function endMatch() {
   // analytics: result from my side
   { const hi = M.teams.findIndex(t => t.side === 'human'); let result = null;
     if (M.mode !== 'smash' && M.inn[1]) { const I1x = M.inn[1]; result = I1x.runs === I1x.target - 1 ? 'tied' : ((I1x.runs >= I1x.target ? I1x.bat : I1x.bowl) === hi ? 'won' : 'lost'); }
-    track('match_end', M.mode, { runs: M.inn[0].runs, wkts: M.inn[0].wkts, result, secs: Math.round((performance.now() - (M.t0 || performance.now())) / 1000) }); }
+    track('match_end', M.mode, { runs: M.inn[0].runs, wkts: M.inn[0].wkts, result, sledges: M.sledges || 0, secs: Math.round((performance.now() - (M.t0 || performance.now())) / 1000) }); }
   // career: matches, wins, losses; new badges
   const badgesBefore = badgeTiers();
   career(M.teams[human], 'matches');
@@ -1491,6 +1533,7 @@ async function enterRoom(code, host) {
   room.on('bowl', d => { remoteBowl = d; });
   room.on('res', d => { remoteRes = d; });
   room.on('timeout', () => remoteTimeout());
+  room.on('trash', d => remoteTrash(d));
   room.on('resume', () => { if (frozen && frozen.kind === 'timeout') unfreeze(); });
   room.on('left', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } else roomStatus('Opponent left.'); });
   room.on('bye', () => { if (M && state !== 'end') { banner('OPPONENT LEFT', 'match abandoned', '#e8323c'); setTimeout(toMenu, 2000); } });
@@ -1624,6 +1667,8 @@ if (qCode) { show('roomScr'); $('joinCode').value = qCode.toUpperCase().slice(0,
 $('assistBtn').onclick = e => { e.stopPropagation(); setAssist(profile.assist === false); };
 $('assistMenu').onclick = () => setAssist(profile.assist === false);
 addEventListener('keydown', e => { if (e.code === 'KeyG') setAssist(profile.assist === false); });
+addEventListener('keydown', e => { if (e.code === 'KeyZ' && !e.repeat && M) talkTrash(); });
+$('sledgeBtn').onclick = e => { e.stopPropagation(); talkTrash(); };
 setAssist(profile.assist !== false);
 // graphics: Auto (starts medium on phones, high on desktop, steps down if it lags) or a fixed level
 // ---------- "Optimising for your device": time the stadium at Ultra for ~2s, then pick a tier ----------
@@ -1660,7 +1705,7 @@ refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
 // test hook
-window.__sixes = { mic: (k, d) => stumpMic(k, 1, d || 0), standSay: i => standHeckle(i), standAt: (x, y) => standAt(x, y), get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), wear: w => { SIM.setWear(w); setWearLook(w, M ? M.cond.pitch : 'dusty'); updateCondChip(); }, cond: () => SIM.COND, botToss: c => botTossBat(c), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+window.__sixes = { trash: () => { trashUntil = 0; talkTrash(); }, mic: (k, d) => stumpMic(k, 1, d || 0), standSay: i => standHeckle(i), standAt: (x, y) => standAt(x, y), get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), wear: w => { SIM.setWear(w); setWearLook(w, M ? M.cond.pitch : 'dusty'); updateCondChip(); }, cond: () => SIM.COND, botToss: c => botTossBat(c), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
 
 
 // ================= career, badges, Hall of Fame / Shame =================

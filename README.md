@@ -67,3 +67,4 @@ Run `python3 tools/bump.py` before each commit. It stamps file links with a vers
 ## Stands & stump mic
 - Eight named stands (Fuchka Corner, DJ Bhai Stand, Big Screen End, Pagla Supporter Stand, Cha-Shingara Stand, Load Shedding End, Rickshaw Garage, Biye Bari Pavilion). Sixes name the stand they land in, and a fan from that stand reacts.
 - Stump mic: fielding-side chatter in Bangla as a broadcast caption with a radio murmur. Real voice clips can be dropped into `audio/stump/` (see its README).
+- Sledging: **Z** (or the 🗣️ button) throws a line at the other side; the bot replies. In rooms only fixed lines are sent (no typed text), and the opponent sees it over your player.

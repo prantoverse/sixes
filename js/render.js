@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612290039';
-import { Player, OUTLINE } from './players.js?v=2612290039';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612290057';
+import { Player, OUTLINE } from './players.js?v=2612290057';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -428,7 +428,7 @@ export function screenToGround(sx, sy) {
   return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, y: hit.z } : null;
 }
 export function worldToScreen(x, y, z) {
-  const v = V(x, y, z).project(camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H];
+  const v = V(x, y, z).project(camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H, v.z];   // z > 1: behind the camera
 }
 
 
