@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612281004';
-import { Player, OUTLINE } from './players.js?v=2612281004';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612281514';
+import { Player, OUTLINE } from './players.js?v=2612281514';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -61,7 +61,19 @@ function canvasTex(w, h, draw, repeat) {
 }
 
 // ---------- static stadium ----------
-let crowd; const placards = [];
+let crowd; const placards = [], fasciaMats = [];
+// stands, going round from square leg (sim angle 0) anticlockwise; standAt() tells which one a ball landed in
+export const STANDS = [
+  { name: 'FUCHKA CORNER', icon: '🥟', bg: '#ffe14a', fg: '#111' },
+  { name: 'DJ BHAI STAND', icon: '🔊', bg: '#b388ff', fg: '#111' },
+  { name: 'BIG SCREEN END', icon: '📺', bg: '#111', fg: '#ffe14a' },
+  { name: 'PAGLA SUPPORTER STAND', icon: '🤪', bg: '#ff3d6e', fg: '#fff' },
+  { name: 'CHA-SHINGARA STAND', icon: '☕', bg: '#ff9f1c', fg: '#111' },
+  { name: 'LOAD SHEDDING END', icon: '💡', bg: '#1b2440', fg: '#fff' },
+  { name: 'RICKSHAW GARAGE', icon: '🛺', bg: '#1fbf5f', fg: '#fff' },
+  { name: 'BIYE BARI PAVILION', icon: '💍', bg: '#e8323c', fg: '#fff' }
+];
+export function standAt(x, y) { const n = STANDS.length, a = (Math.atan2(y, x) + Math.PI * 2 + Math.PI / n) % (Math.PI * 2); return Math.floor(a / (Math.PI * 2) * n) % n; }
 let hemiRef = null, pitchMat = null, boardMatsRef = [], lampMats = [], glows = [];
 function buildStadium() {
   // grass
@@ -161,6 +173,22 @@ function buildStands() {
     sign.lookAt(0, sign.position.y, 0);
     sign.userData = { y0: sign.position.y, ph: Math.random() * 6 };
     placards.push(sign); scene.add(sign);
+  }
+  // named stands: a fascia banner above each section
+  for (let i = 0; i < STANDS.length; i++) {
+    const st = STANDS[i], a = i / STANDS.length * Math.PI * 2, r = R + 24.2;
+    const tex = canvasTex(1024, 96, (g, w, h) => {
+      g.fillStyle = st.bg; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, h - 10, w, 10);
+      g.fillStyle = st.fg; g.font = 'bold 62px Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(st.icon + '  ' + st.name + '  ' + st.icon, w / 2, h / 2 - 2);
+    });
+    const wd = 2 * r * Math.sin(Math.PI / STANDS.length) * 0.78;
+    const fas = new THREE.Mesh(new THREE.PlaneGeometry(wd, wd * 96 / 1024), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    fas.position.copy(V(Math.cos(a) * r, Math.sin(a) * r, 17.6)); fas.lookAt(0, 17.6, 0); scene.add(fas); fasciaMats.push(fas.material);
+    for (const sgn of [-1, 1]) {   // two posts
+      const aa = a + sgn * Math.asin(wd * 0.47 / r), post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.2, 0.35), new THREE.MeshStandardMaterial({ color: 0x2a3140 }));
+      post.position.copy(V(Math.cos(aa) * (r + 0.2), Math.sin(aa) * (r + 0.2), 15.4)); scene.add(post);
+    }
   }
   // floodlights
   for (let i = 0; i < 4; i++) {

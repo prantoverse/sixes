@@ -1,11 +1,11 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop } from './render.js?v=2612281004';
-import * as SIM from './sim.js?v=2612281004';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612281004';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612281004';
-import { joinRoom, makeCode } from './net.js?v=2612281004';
-import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612281004';
-import { initTracking, track } from './track.js?v=2612281004';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612281514';
+import * as SIM from './sim.js?v=2612281514';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612281514';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612281514';
+import { joinRoom, makeCode } from './net.js?v=2612281514';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612281514';
+import { initTracking, track } from './track.js?v=2612281514';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -177,7 +177,9 @@ function walkHome(dt, sp) {
 function snapHome() { for (let i = 0; i < 5; i++) { const f = fielders[i]; f.x = f.hx; f.y = f.hy; f.face = null; f.pose = f.role === 'keeper' ? 'crouch' : 'idle'; } }
 
 // ================= bowling =================
+let runupMic = 0;
 function startDelivery(d) {
+  runupMic = 0;
   umpSignal = null;
   D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0; acTier = null; acDt = null;
   applyHand(false); snapHome();
@@ -514,6 +516,7 @@ function update(dt) {
       break;
     }
     case 'runup': {
+      if (!runupMic) { runupMic = 1; stumpMic('runup', 0.12, 0); }
       const u = clamp(st / 1.15, 0, 1), f = fielders[5];
       f.x = D.rx * 1.4; f.y = lerp(-24, -10.4, u); f.pose = u < 0.8 ? 'run' : 'bowl'; f.e = (u - 0.8) / 0.4; f.face = 0;
       if (Math.floor(st * 6) !== Math.floor((st - dt) * 6)) sfx('step');
@@ -579,17 +582,17 @@ function deliveryUpdate(dt) {
   }
 }
 let umpSignal = null;
-function extraFx(extra) { if (extra) setTimeout(() => heckle('extra', 0.6), 1300);
+function extraFx(extra) { if (extra) { setTimeout(() => heckle('extra', 0.6), 1300); stumpMic('extra', 0.6, 500); }
   if (extra === 'wd') { umpSignal = 'wide'; comic('WIDE!', '#6ee7ff', 56, true, '30%', false, sledge('wide')); const legSide = SIM.ballAt(D, D.T).x * SIM.hand(striker()) < 0; ticker(Math.random() < 0.6 ? pick(DESHI[legSide ? 'wideLeg' : 'wideOff']) : legSide ? 'Wide! Drifting down the leg side.' : 'Wide! Outside the tramline.'); }
   if (extra === 'nb') { umpSignal = 'noball'; comic('NO BALL!', '#ff9f1c', 56, true, '30%', false, sledge('noball')); setTimeout(() => banner('FREE HIT', 'next ball · can\'t be out', '#ff9f1c'), 700); ticker(Math.random() < 0.6 ? pick(DESHI.noball) : 'Overstepped! No ball. Free hit coming up!'); }
 }
 function bowledFx(safe) {
   stumpsHit = { t: now, dir: Math.sign(SIM.ballAt(D, D.T).x || 1) }; sfx('stumps'); shake(0.25);
   if (safe) { comic('NOT OUT!', '#ffe14a', 54, true, null, false, sledge('notout')); ticker(Math.random() < 0.6 ? pick(DESHI.notout) : 'Stumps shattered… but it\'s a ' + (D.noBall ? 'no ball' : 'free hit') + '. Survives!'); return; }
-  setTimeout(() => heckle('wicket', 0.8), 1700);
+  setTimeout(() => heckle('wicket', 0.8), 1700); stumpMic('wicket', 0.5, 2600);
   comic(pop(['TIMBER!', 'BOWLED!', 'CLEANED UP!'], ['UIRA GESE!', 'GELO RE!', 'SHESH!']), '#ff3d3d', 64, true, null, false, sledge('bowled')); ticker(line('bowled'));
 }
-function dotFx(sw) { setTimeout(() => heckle('dot', 0.45), 700); if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); else if (Math.random() < 0.6) comic('BEATEN!', '#cfd8d3', 34, false, '42%', false, sledge('beaten')); ticker(line('dot')); sfx('catch'); }
+function dotFx(sw) { setTimeout(() => heckle('dot', 0.45), 700); stumpMic(sw ? 'beaten' : 'dot', sw ? 0.55 : 0.3, 1100); if (!sw) comic('DOT', '#cfd8d3', 28, false, '45%', true); else if (Math.random() < 0.6) comic('BEATEN!', '#cfd8d3', 34, false, '42%', false, sledge('beaten')); ticker(line('dot')); sfx('catch'); }
 
 function hitUpdate(dt) {
   const h = HIT, t = st;
@@ -611,7 +614,7 @@ function hitUpdate(dt) {
     }
     if (t >= s.t && !hitFlags.event) {
       hitFlags.event = 1;
-      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pop(['CAUGHT!', 'GONE!', 'OUT!'], ['DHORSE!', 'JAA BARI JAA!', 'OUT RE!']), '#ff3d3d', 66, true, null, false, sledge('caught')); ticker(line('caught')); hitFlags.catchPose = 1; setTimeout(() => heckle('wicket', 0.8), 1700); }
+      if (h.kind === 'caught') { sfx('catch'); sfx('crowd'); shake(0.15); comic(pop(['CAUGHT!', 'GONE!', 'OUT!'], ['DHORSE!', 'JAA BARI JAA!', 'OUT RE!']), '#ff3d3d', 66, true, null, false, sledge('caught')); ticker(line('caught')); stumpMic('wicket', 0.5, 2600); hitFlags.catchPose = 1; setTimeout(() => heckle('wicket', 0.8), 1700); }
       else if (h.kind === 'dropped') { sfx('ooh'); comic(pop(['BUTTERFINGERS!'], ['HAAT-E TEL!', 'KI KORLI RE!']), '#ff9f1c', 46, true, null, false, sledge('dropped')); ticker(line('dropped')); hitFlags.sad = 1; setTimeout(() => heckle('drop', 0.9), 1500); }
       else sfx('catch');
     }
@@ -627,10 +630,12 @@ function hitUpdate(dt) {
       shake(0.35); sfx('crowd'); crowdCheer(1);
       comic(pop(['KABOOM!', 'KAPOW!', 'SMAAASH!', 'BOOM!', 'WHAM!'], ['DHAMAKA!', 'JOSHHH!', 'CHHAKKA!', 'BOOM BOOM!', 'MAAMA!!']), '#ffe14a', 80, true, null, false, sledge('six'));
       if (h.dist) setTimeout(() => comic(h.dist + 'm', '#fff', 38, false, '52%', true), 250);
-      fielders[5].pose = 'sad'; ticker(line('six')); setTimeout(() => heckle('six', 0.9), 1600);
+      fielders[5].pose = 'sad'; ticker(line('six')); stumpMic('boundary', 0.45, 2200);
+      const lp = h.path[h.land >= 0 ? h.land : h.path.length - 1], si = standAt(lp.x, lp.y);
+      setTimeout(() => { ticker(pick(INTO).replace('#', STANDS[si].name)); standHeckle(si); }, 1500);
     } else if (h.kind === 'four') {
       shake(0.12); sfx('crowd'); crowdCheer(0.5);
-      comic(pop(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!'], ['CHAAR!', 'JHAKAAS!', 'SHEI!']), '#6ee7ff', 58, true, null, false, sledge('four')); ticker(line('four')); setTimeout(() => heckle('four', 0.6), 1500);
+      comic(pop(['THWACK!', 'CRACK!', 'ZING!', 'FOUR!'], ['CHAAR!', 'JHAKAAS!', 'SHEI!']), '#6ee7ff', 58, true, null, false, sledge('four')); ticker(line('four')); setTimeout(() => heckle('four', 0.6), 1500); stumpMic('boundary', 0.35, 2200);
     }
   }
   if (h.kind === 'six' && h.land >= 0 && t >= h.path[h.land].t && !hitFlags.land) { hitFlags.land = 1; const L = h.path[h.land]; burstConfetti(L.x, L.y, 2, 160, 7); }
@@ -902,6 +907,68 @@ const HECKLE = {
   idle: ['Chhakka chai! Chhakka chai! 🎶', 'Ole ole ole 🎵', 'Bhai ekta selfie! 🤳', 'Captain, amake namao! 🙋', 'Fuchka wala kothay? 🥟']
 };
 let lastHeckle = 0;
+// sixes call out the stand they landed in, and a fan from that stand reacts
+const INTO = ['Into the # — what a hit!', 'That\'s gone into the #!', 'Straight into the #! Somebody catch it!', 'Row Z of the #!'];
+const STAND_SAY = [
+  ['Fuchka-r tok-e porse ball! 🥟', 'Mama, ball ta tetul pani diye khabo!', 'Ekta fuchka free dao, ball dhorsi!'],
+  ['DJ bhai, bass barao!! 🔊', 'Gaan chalao, chhakka hoise! 🎶', 'Ei shot-er upor ekta remix hobe!'],
+  ['Ammu dekho, ami TV te!! 📺', 'Screen-e amar mukh! Hi Bangladesh! 👋', 'Replay dekhao, replay!'],
+  ['AMI BALL DHORSI!! 🤪', 'Gaye rong makhsi ki emni emni?!', 'Ole ole ole, chhakka chhakka!'],
+  ['Cha-e ball porse, notun cha dao! ☕', 'Shingara ar ball, dui-tai gorom! 🔥', 'Mama, ar ek cup, ei shot-er jonno!'],
+  ['Current gelo, ball-o gelo! 💡', 'Andhare ball khuji kemne?!', 'IPS on koro, ball khujte hobe!'],
+  ['Rickshaw mama, ball ta niye ashen! 🛺', 'Ei ball ekhon Mohakhali jabe!', 'Bhara koto, ball ferot dite?'],
+  ['Bor-er mathay porse!! 💍', 'Biryani-r dekchi-te ball! 🍛', 'Biye bari-te chhakka, dowry-te ball!']
+];
+function standHeckle(i) {
+  if (!M) return; lastHeckle = nowMs();
+  const el = document.createElement('div'); el.className = 'heckle';
+  el.style.left = (innerWidth < 600 ? 34 + Math.random() * 32 : 25 + Math.random() * 50) + '%'; el.style.top = (innerWidth < 600 ? 17 : 12) + Math.random() * 9 + '%';
+  el.innerHTML = '<span class="face">' + STANDS[i].icon + '</span><span><b class="hstand">' + STANDS[i].name + '</b>' + pick(STAND_SAY[i]) + '</span>';
+  $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 3000);
+}
+// ---------- stump mic: what the fielding side says near the stumps ----------
+// shown as a broadcast caption with a little mic crackle; real voice clips play if audio/stump/clips.json lists them
+const STUMP = {
+  runup: ['খুটিতে কর ব্যাডা!', 'চল চল, শুরু কর!', 'একটু ফুল রাখ, ফুল!', 'আস্তে দে, আস্তে!'],
+  dot: ['ভালো বল, ভালো বল!', 'আরেকটা ওইখানেই দে!', 'ডট! চাপ রাখ!', 'লাইনে আছিস, থাম না!'],
+  beaten: ['ব্যাটসম্যান ডরাইসে!', 'দেখ দেখ, পা নড়ে না!', 'বল দেখেই নাই!', 'উফফ, অল্পের জন্য!'],
+  boundary: ['কি বল করস!', 'খুটিতে কর ব্যাডা!', 'ফিল্ডার ঘুমাইতেসে নাকি?', 'লাইনে রাখ, লাইনে!'],
+  extra: ['কি বল করস!', 'বল টা কই দিলি?!', 'খুটিতে কর ব্যাডা!', 'আম্পায়ার ও হাসতেসে!'],
+  wicket: ['ইয়েস! ইয়েস!', 'কইছিলাম না!', 'যা যা, ড্রেসিং রুমে যা!', 'এইটাই চাইছিলাম!']
+};
+const MIC_WHO = { runup: ['Keeper', 'Slip'], dot: ['Keeper', 'Point'], beaten: ['Keeper', 'Slip'], boundary: ['Keeper', 'Mid-off'], extra: ['Keeper', 'Cover'], wicket: ['Keeper', 'Bowler'] };
+let micUntil = 0, micClips = null;
+fetch('audio/stump/clips.json').then(r => r.ok ? r.json() : null).then(j => { micClips = j; }).catch(() => {});
+function stumpMic(kind, chance = 0.4, delay = 0) {
+  if (!M || Math.random() > chance || nowMs() < micUntil) return;
+  micUntil = nowMs() + 5500;
+  setTimeout(() => {
+    if (!M || frozen) return;
+    const i = (Math.random() * STUMP[kind].length) | 0, txt = STUMP[kind][i];
+    const el = document.createElement('div'); el.className = 'stumpmic';
+    el.innerHTML = '<span class="mi">🎙️ STUMP MIC · ' + pick(MIC_WHO[kind]) + '</span><span class="tx">' + txt + '</span>';
+    $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2900);
+    const clip = micClips && micClips[kind] && micClips[kind][i];
+    if (clip && AU.ctx && !AU.muted) { const a = new Audio('audio/stump/' + clip); a.volume = 0.9; a.play().catch(() => micMurmur()); }
+    else micMurmur();
+  }, delay);
+}
+// no recorded clip: a short radio crackle + muffled voice-like murmur under the caption
+function micMurmur() {
+  if (!AU.ctx || AU.muted) return; const a = AU.ctx, t = a.currentTime;
+  noise(t, 0.12, 0.12, 'highpass', 3000);
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 1.4;
+  const g = a.createGain(); g.gain.value = 0.0001; bp.connect(g); g.connect(a.destination);
+  const o = a.createOscillator(); o.type = 'sawtooth'; o.connect(bp);
+  let tt = t + 0.08; const base = 150 + Math.random() * 60;
+  for (let k = 0; k < 5 + (Math.random() * 3 | 0); k++) {
+    const d = 0.09 + Math.random() * 0.1;
+    o.frequency.setValueAtTime(base * (0.85 + Math.random() * 0.4), tt);
+    g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.09, tt + 0.02); g.gain.exponentialRampToValueAtTime(0.004, tt + d);
+    tt += d + 0.02;
+  }
+  o.start(t + 0.08); o.stop(tt + 0.05); noise(tt, 0.08, 0.08, 'highpass', 3000);
+}
 function heckle(kind, chance = 0.7) {
   if (!M || Math.random() > chance || nowMs() - lastHeckle < 1400) return;
   lastHeckle = nowMs();
@@ -1593,7 +1660,7 @@ refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
 // test hook
-window.__sixes = { get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), wear: w => { SIM.setWear(w); setWearLook(w, M ? M.cond.pitch : 'dusty'); updateCondChip(); }, cond: () => SIM.COND, botToss: c => botTossBat(c), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+window.__sixes = { mic: (k, d) => stumpMic(k, 1, d || 0), standSay: i => standHeckle(i), standAt: (x, y) => standAt(x, y), get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), wear: w => { SIM.setWear(w); setWearLook(w, M ? M.cond.pitch : 'dusty'); updateCondChip(); }, cond: () => SIM.COND, botToss: c => botTossBat(c), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
 
 
 // ================= career, badges, Hall of Fame / Shame =================

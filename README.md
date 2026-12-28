@@ -63,3 +63,7 @@ All players are fictional.
 
 ## Deploying
 Run `python3 tools/bump.py` before each commit. It stamps file links with a version so players get the new files instead of cached old ones.
+
+## Stands & stump mic
+- Eight named stands (Fuchka Corner, DJ Bhai Stand, Big Screen End, Pagla Supporter Stand, Cha-Shingara Stand, Load Shedding End, Rickshaw Garage, Biye Bari Pavilion). Sixes name the stand they land in, and a fan from that stand reacts.
+- Stump mic: fielding-side chatter in Bangla as a broadcast caption with a radio murmur. Real voice clips can be dropped into `audio/stump/` (see its README).

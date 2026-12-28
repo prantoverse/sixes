@@ -370,3 +370,9 @@ body.nightLook #nightVig{opacity:1}
 
 .prTip{background:#fff8d6!important}.prTip span{font-weight:800!important}
 #sbTop .r4 b{color:#ffe14a;font-weight:900}
+.heckle .hstand{display:block;font:900 10px 'Nunito',sans-serif;letter-spacing:.08em;color:#ff3d6e}
+.stumpmic{position:absolute;left:14px;bottom:22%;display:flex;flex-direction:column;gap:2px;background:rgba(10,14,22,.86);color:#fff;border-left:4px solid #ffe14a;border-radius:6px;padding:6px 12px 7px;max-width:70vw;pointer-events:none;animation:micIn 2.9s ease-out forwards;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.stumpmic .mi{font:900 10px 'Nunito',sans-serif;letter-spacing:.1em;color:#ffe14a}
+.stumpmic .tx{font:700 17px 'Hind Siliguri','Noto Sans Bengali','Nirmala UI','Vrinda',sans-serif}
+@keyframes micIn{0%{opacity:0;transform:translateX(-14px)}8%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
+@media (max-width:600px){.stumpmic{bottom:30%;left:8px}.stumpmic .tx{font-size:15px}}
