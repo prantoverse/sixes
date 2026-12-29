@@ -1,5 +1,5 @@
 // Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
-import { fx } from './data.js?v=2612290057';
+import { fx } from './data.js?v=2612291759';
 
 export const R = 38, RING = 17, G = 9.81;   // small 6-a-side ground; RING = inner-circle radius around each set of stumps
 // the inner ring is a 'stadium' shape: semicircles round each end's stumps joined by straight lines
@@ -385,7 +385,7 @@ export function botShot(D, batter, bowler, fielders, need) {
   if (D.bounceDist > 8 && D.kind !== 'bouncer') diff -= 0.1;
   diff += ((bowler.s.BWL + bowler.s.ACC) / 2 - 70) / 100;
   diff += clamp((1 - (D.win || 1)) * 1.1, -0.12, 0.3);   // tough conditions (narrower timing window) hurt the bot too
-  const skill = (batter.s.TIM * 0.6 + batter.s.PLC * 0.4 - 70) / 100;
+  const skill = (batter.s.TIM * 0.6 + batter.s.PLC * 0.4 - 70) / 100 + (need && need.read || 0);   // read: has seen this kind of ball from this bowler before
   const pMiss = clamp(0.12 + diff * 0.6 - skill, 0.04, 0.6);
   const pEdge = clamp(0.1 + diff * 0.3 - skill * 0.5, 0.03, 0.35);
   const rest = 1 - pMiss - pEdge;

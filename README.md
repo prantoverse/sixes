@@ -68,3 +68,10 @@ Run `python3 tools/bump.py` before each commit. It stamps file links with a vers
 - Eight named stands (Fuchka Corner, DJ Bhai Stand, Big Screen End, Pagla Supporter Stand, Cha-Shingara Stand, Load Shedding End, Rickshaw Garage, Biye Bari Pavilion). Sixes name the stand they land in, and a fan from that stand reacts.
 - Stump mic: fielding-side chatter in Bangla as a broadcast caption with a radio murmur. Real voice clips can be dropped into `audio/stump/` (see its README).
 - Sledging: **Z** (or the 🗣️ button) throws a line at the other side; the bot replies. In rooms only fixed lines are sent (no typed text), and the opponent sees it over your player.
+
+## Bot scouting (vs Bot only)
+`js/scout.js` quietly learns from past balls only (never the current input), stored on the player's device, older matches fading out:
+- **Bowling:** leans towards the deliveries that trouble this player, takes pace off for early swingers and hurries late ones, the odd bouncer-then-yorker. Capped: at most ~half the balls are "thought about", and it still avoids repeating itself.
+- **Field:** blends the player's usual scoring zones into the deep-field choice (guarded more often, never always).
+- **Batting:** reads a bowler's favourite delivery a little better (small timing bonus).
+Quick Smash is not scouted (fair leaderboard); rooms are human vs human. No banners or hints by design.

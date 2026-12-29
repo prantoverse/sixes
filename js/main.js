@@ -1,11 +1,12 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612290057';
-import * as SIM from './sim.js?v=2612290057';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612290057';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612290057';
-import { joinRoom, makeCode } from './net.js?v=2612290057';
-import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612290057';
-import { initTracking, track } from './track.js?v=2612290057';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612291759';
+import * as SIM from './sim.js?v=2612291759';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612291759';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612291759';
+import { joinRoom, makeCode } from './net.js?v=2612291759';
+import * as SC from './scout.js?v=2612291759';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612291759';
+import { initTracking, track } from './track.js?v=2612291759';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -46,6 +47,9 @@ $('mute').onclick = e => { e.stopPropagation(); audioUnlock(); AU.muted = !AU.mu
 const TEAM_COL = [[0x1fbf5f, 0xe8323c], [0x2f6bff, 0xffe14a]];
 let M = null;                 // match
 let state = 'menu', st = 0, stateT0 = 0, now = 0, timeScale = 1, lastReal = performance.now();
+// scouting is vs Bot only: Quick Smash stays the same for everyone (leaderboard), rooms are two humans
+const scouting = () => !!(M && M.mode === 'bot');
+let prevD = null;
 let D = null, HIT = null, swung = false, pending = null, swingT = -1, botPlan = null, launchedAt = 0;
 let ptr = null, bowlKind = null, bowlTarget = null, swingAim = { theta: 0, loft: 0, block: false };
 let trail = [], trailA = 0, hitFlags = {}, stumpsHit = null, resultWait = 0;
@@ -87,6 +91,7 @@ function startMatch(mode, teams, firstBat, overs) {
 }
 function realStartMatch(mode, teams, firstBat, overs) {
   M = { mode, teams, overs, inn: [], cur: 0, stats: {}, result: null, pp: mode === 'smash' ? 1 : PP_OVERS, to: [false, false], cond: pendingCond || SIM.rollConditions(isNight()) };
+  if (mode === 'bot') SC.newMatch();
   pendingCond = null; SIM.setConditions(M.cond); setLook(M.cond); updateCondChip();
   M.t0 = performance.now();
   acBegin(mode, overs, null);
@@ -134,7 +139,8 @@ function beginOver(homes) {
   const I = cur();
   updateWear();
   const keep = I.customField && I.homes && I.homes.filter(SIM.isOutside).length <= SIM.maxOutside(fo(I.over));
-  I.homes = homes || (keep ? I.homes : SIM.makeField(fo(I.over), I.hist));
+  I.homes = homes || (keep ? I.homes : SIM.makeField(fo(I.over), scouting() && bowlTeam().side === 'bot' ? SC.fieldHist(I.hist) : I.hist));
+  prevD = null;
   placeFielders(I);
   setState('overstart');
   const last = I.over === M.overs - 1;
@@ -181,7 +187,7 @@ let runupMic = 0;
 function startDelivery(d) {
   runupMic = 0;
   umpSignal = null;
-  D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0; acTier = null; acDt = null;
+  prevD = D; D = d; HIT = null; swung = false; pending = null; swingT = -1; botPlan = null; remoteRes = null; resultWait = 0; acTier = null; acDt = null;
   applyHand(false); snapHome();
   fielders[5].x = d.rx * 1.4; fielders[5].y = -24;
   $('bowlbar').classList.add('hide'); hint('');
@@ -366,6 +372,10 @@ function applyBall(o) {
   // anti-cheat log (what the human did this ball, and what came of it)
   { const side = bt.side === 'human' ? 'bat' : bw.side === 'human' ? 'bowl' : '';
     acBall({ inn: M.cur, side, tier: side === 'bat' ? (HIT ? HIT.tier : acTier) : null, dt: side === 'bat' ? acDt : null, r: o.runs, x: o.extra, o: o.out, bi: I.striker, wi: I.curBowler }); }
+  if (scouting() && D && o.extra !== 'wd') {   // what this ball tells the bot about the human (used from the next ball on)
+    if (bt.side === 'human') SC.noteBat(D, { runs: o.runs, out: !!o.out, beaten: swung ? (!HIT || HIT.tier === 'edge') : (o.runs === 0 && D.onStumps), dt: swung ? acDt : null, theta: HIT && swingAim ? swingAim.theta : null });
+    else if (bw.side === 'human') SC.noteBowl(D);
+  }
   const sb = I.b[I.striker], spl = bt.players[I.striker], bpl = bw.players[I.curBowler];
   const fig = I.fig[I.curBowler] || (I.fig[I.curBowler] = { balls: 0, runs: 0, wkts: 0, dots: 0 });
   const legal = !o.extra, ex = o.extra ? 1 : 0, runsBefore = I.runs, batBefore = sb.runs, figBefore = { runs: fig.runs, wkts: fig.wkts };
@@ -510,7 +520,7 @@ function update(dt) {
       if (fxBusy()) hint('');
       else if (localBats() && side !== 'remote') hint(I.balls < 2 ? (isTouch ? 'SHORT FLICK = GROUND · LONGER DRAG = LOFT · LET GO TO SWING' : '🖱️ CLICK-HOLD · DRAG · LET GO TO SWING') : '');
       if (fxBusy()) { if (side === 'human' && !$('bowlbar').classList.contains('hide') && !meterOn) $('bowlbar').classList.add('hide'); break; }   // nobody bowls during a banner
-      if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(SIM.botDelivery(bowlerP(), I.over, mixedPair()));
+      if (side === 'bot' && st > (room ? 0.4 : 0.9)) startDelivery(scouting() && batTeam().side === 'human' ? SC.pickDelivery(() => SIM.botDelivery(bowlerP(), I.over, mixedPair()), prevD, botLevel()) : SIM.botDelivery(bowlerP(), I.over, mixedPair()));
       else if (side === 'human') { if ($('bowlbar').classList.contains('hide')) showBowlUI(); }
       else if (side === 'remote' && remoteBowl) { const m = remoteBowl; remoteBowl = null; applyRemoteBowl(m); }
       break;
@@ -522,7 +532,7 @@ function update(dt) {
       if (Math.floor(st * 6) !== Math.floor((st - dt) * 6)) sfx('step');
       if (u >= 1) {
         setState('delivery'); showSpeed(D);
-        if (batTeam().side === 'bot') botPlan = SIM.botShot(D, striker(), bowlerP(), fielders, Object.assign(needInfo() || { rpb: 1.3 }, { freeHit: cur().freeHit }));
+        if (batTeam().side === 'bot') botPlan = SIM.botShot(D, striker(), bowlerP(), fielders, Object.assign(needInfo() || { rpb: 1.3 }, { freeHit: cur().freeHit, read: scouting() && bowlTeam().side === 'human' ? SC.readBonus(D, prevD) : 0 }));
       }
       break;
     }
