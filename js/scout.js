@@ -47,15 +47,24 @@ const conf = () => Math.min(1, S.nBat / 36);
 
 // bot bowling: take a few ordinary deliveries and lean towards the kind that troubles this player
 // make: () => delivery. Returns one of them. last: the previous delivery this over (for set-ups)
+let overLens = [];   // lengths bowled this over (reset at the start of each over)
 export function pickDelivery(make, last, level = 0) {
+  if (!last) overLens = [];
+  const d = choose(make, last, level);
+  overLens.push(classOf(d)[1]); return d;
+}
+// hard limits so it never feels rigged: no length three balls running, no more than three of one length in an over
+function tooMuch(c) { const L = c[1], n = overLens.length; return (n >= 2 && overLens[n - 1] === L && overLens[n - 2] === L) || overLens.filter(x => x === L).length >= 3; }
+function choose(make, last, level) {
   const lean = conf() * Math.min(0.55, 0.42 + level * 0.008);   // chance this ball is "thought about" at all
   const first = make();
-  if (Math.random() > lean) return first;
+  if (Math.random() > lean && !tooMuch(classOf(first))) return first;
   const cands = [first, make(), make(), make()];
+  while (cands.every(d => tooMuch(classOf(d))) && cands.length < 12) cands.push(make());
   const tend = S.nT > 6 ? S.early / S.nT : 0;   // > 0: usually early, < 0: usually late
   const lastC = last ? classOf(last) : '';
   const score = d => {
-    const c = classOf(d); let s = trouble(c);
+    const c = classOf(d); let s = trouble(c) - (tooMuch(c) ? 9 : 0);
     if (tend > 0.25) s += (d.kind === 'slower' || d.kind === 'flight' ? 0.25 : 0) + (d.T - 0.9) * 0.3;   // early? take pace off
     if (tend < -0.25) s += (d.kind === 'yorker' || d.kind === 'pace' ? 0.15 : 0) - (d.T - 0.9) * 0.3;  // late? hurry him
     if (lastC && lastC[1] === 'S' && c[1] === 'Y') s += 0.25;   // the old bouncer-then-yorker
