@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:wght@600;700;800&family=Nunito:wght@600;800;900&family=Hind+Siliguri:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2612291805">
+<link rel="stylesheet" href="style.css?v=2612311013">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -85,23 +85,40 @@
 </div>
 
 <div class="overlay show" id="menu">
-  <div class="card">
+  <div class="card menuCard">
     <div class="title comic">SIXES!</div>
     <div class="tag comic">6-a-side · 6 overs · go KABOOM</div>
     <div class="modes">
       <button class="btn" data-mode="smash">QUICK SMASH<small>bat 6 overs · leaderboard</small></button>
       <button class="btn blue" data-mode="bot">VS BOT<small>full match · toss · chase</small></button>
       <button class="btn pink" data-mode="room">CUSTOM ROOM<small>1v1 with a mate · room code</small></button>
-      <button class="btn alt" id="openSquad">MY SQUAD</button><button class="btn alt" id="openHall">🏆 HALL OF FAME / SHAME</button>
+      <button class="btn alt" id="openSquad">MY SQUAD</button>
     </div>
-    <button class="btn alt" id="assistMenu">Batting guide: ON</button><button class="btn alt" id="gfxBtn">Graphics: AUTO</button><button class="btn alt" id="todBtn">🕖 Time: AUTO</button>
-    <div class="oversSel">Overs: <span data-ov="2">2</span><span data-ov="3">3</span><span data-ov="6" class="on">6</span></div>
     <div class="record" id="record"></div>
-    <button class="btn blue" id="openHelp">❓ HOW TO PLAY</button>
-    <div class="lb" id="lbMenu"></div>
+    <div class="mIcons">
+      <button id="openLB"><span>🏆</span>Leaderboard</button>
+      <button id="openHall"><span>🏅</span>Hall</button>
+      <button id="openSet"><span>⚙️</span>Settings</button>
+      <button id="openHelp"><span>❓</span>How to play</button>
+    </div>
     <div class="privacy">📊 We collect a little play data to make SIXES better · <a href="privacy.html" target="_blank" rel="noopener">details</a></div>
   </div>
 </div>
+
+<!-- menu panels: open over the home screen -->
+<div class="mpanel" id="lbPanel"><div class="card">
+  <button class="hX pX" aria-label="Close">✕</button>
+  <div class="lb" id="lbMenu"></div>
+</div></div>
+<div class="mpanel" id="setPanel"><div class="card">
+  <button class="hX pX" aria-label="Close">✕</button>
+  <div class="title comic pT">SETTINGS</div>
+  <div class="oversSel">Overs: <span data-ov="2">2</span><span data-ov="3">3</span><span data-ov="6" class="on">6</span></div>
+  <button class="btn alt" id="assistMenu">Batting guide: ON</button>
+  <button class="btn alt" id="gfxBtn">Graphics: AUTO</button>
+  <button class="btn alt" id="todBtn">🕖 Time: AUTO</button>
+  <div class="privacy"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div>
+</div></div>
 
 <!-- HOW TO PLAY (sits above everything, also over the pause menu) -->
 <div id="helpScr">
@@ -341,7 +358,7 @@
   </div>
 </div>
 
-<script src="config.js?v=2612291805"></script>
-<script type="module" src="js/main.js?v=2612291805"></script>
+<script src="config.js?v=2612311013"></script>
+<script type="module" src="js/main.js?v=2612311013"></script>
 </body>
 </html>

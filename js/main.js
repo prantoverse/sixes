@@ -1,12 +1,12 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612291805';
-import * as SIM from './sim.js?v=2612291805';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612291805';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612291805';
-import { joinRoom, makeCode } from './net.js?v=2612291805';
-import * as SC from './scout.js?v=2612291805';
-import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612291805';
-import { initTracking, track } from './track.js?v=2612291805';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612311013';
+import * as SIM from './sim.js?v=2612311013';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612311013';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612311013';
+import { joinRoom, makeCode } from './net.js?v=2612311013';
+import * as SC from './scout.js?v=2612311013';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612311013';
+import { initTracking, track } from './track.js?v=2612311013';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -1190,6 +1190,11 @@ function renderSquad() {
   $('saveSquad').disabled = !!prob;
 }
 $('openSquad').onclick = () => openSquad();
+// home panels: leaderboard and settings open over the menu; ✕, the dark backdrop or Esc closes them
+function openPanel(id) { $(id).classList.add('show'); if (id === 'lbPanel') renderLB('lbMenu'); }
+$('openLB').onclick = () => openPanel('lbPanel'); $('openSet').onclick = () => openPanel('setPanel');
+document.querySelectorAll('.mpanel').forEach(pn => { pn.onclick = e => { if (e.target === pn || e.target.classList.contains('pX')) pn.classList.remove('show'); }; });
+addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.mpanel.show').forEach(pn => pn.classList.remove('show')); });
 $('clearSquad').onclick = () => { squadSel = []; lastAdded = null; renderSquad(); };
 $('squadBack').onclick = () => { squadMode = null; show('menu'); refreshMenu(); };
 $('saveSquad').onclick = () => {
@@ -1214,7 +1219,7 @@ function showBowlerPicker(I, cb) {
 }
 
 // ================= menus =================
-function hideAll(keepHud) { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); if (!keepHud) { $('bowlbar').classList.add('hide'); } }
+function hideAll(keepHud) { document.querySelectorAll('.overlay, .mpanel').forEach(o => o.classList.remove('show')); if (!keepHud) { $('bowlbar').classList.add('hide'); } }
 function show(id, keep) { hideAll(keep); $(id).classList.add('show'); }
 document.querySelectorAll('.oversSel span').forEach(s => s.onclick = () => { oversSetting = +s.dataset.ov; document.querySelectorAll('.oversSel span').forEach(x => x.classList.toggle('on', x === s)); });
 function refreshMenu() {

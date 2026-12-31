@@ -382,3 +382,30 @@ body.nightLook #nightVig{opacity:1}
 .trash.mine{background:#6ee7ff}
 .trash b{display:block;font:900 10px 'Nunito',sans-serif;letter-spacing:.1em;opacity:.7}
 .trash::after{content:'';position:absolute;bottom:-9px;left:50%;margin-left:-7px;border:7px solid transparent;border-top-color:#111}
+/* home: modes + icon row, no scrolling; the rest lives in panels */
+.menuCard{max-height:none}
+.mIcons{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.mIcons button{background:#fff;border:3px solid #111;border-radius:12px;box-shadow:3px 3px 0 #111;padding:6px 2px 5px;font:900 11px 'Nunito',sans-serif;color:#111;cursor:pointer;line-height:1.1}
+.mIcons button span{display:block;font-size:22px;margin-bottom:2px}
+.mIcons button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}
+.mpanel{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(5,10,25,.55);backdrop-filter:blur(3px);padding:12px}
+.mpanel.show{display:flex}
+.mpanel .card{position:relative;width:min(420px,94vw);max-height:90vh;overflow:auto;animation:pIn .18s ease-out}
+.mpanel .btn{width:100%;margin:5px 0}
+.pX{position:absolute;top:10px;right:10px}
+.pT{font-size:34px;margin-bottom:6px}
+@keyframes pIn{from{transform:scale(.94);opacity:0}to{transform:none;opacity:1}}
+@media (max-height:520px){
+  .menuCard .title{font-size:40px}.menuCard .tag{margin-bottom:4px}
+  .menuCard .modes{grid-template-columns:1fr 1fr;gap:4px}.menuCard .modes .btn{margin:2px 0;padding:6px 8px}
+  .menuCard .mIcons{margin-top:6px}.menuCard .mIcons button span{font-size:18px}.menuCard .privacy{margin-top:6px}
+}
+@media (max-height:520px){
+  .menuCard{padding:8px 12px;width:min(560px,100%)}
+  .menuCard .title{font-size:32px;line-height:1}.menuCard .tag{font-size:14px}
+  .menuCard .modes .btn{font-size:19px;padding:5px 8px;line-height:1.05}.menuCard .modes .btn small{font-size:10px}
+  .menuCard .record{font-size:11px;margin:2px 0}
+  .menuCard .mIcons button{padding:3px 2px;font-size:10px}.menuCard .mIcons button span{font-size:16px;margin:0}
+  .menuCard .privacy{margin-top:4px;font-size:10px}
+}
+#lbPanel .lb h3{padding:0 34px;margin-top:0}
