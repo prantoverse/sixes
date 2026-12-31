@@ -1,12 +1,12 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612311013';
-import * as SIM from './sim.js?v=2612311013';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612311013';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612311013';
-import { joinRoom, makeCode } from './net.js?v=2612311013';
-import * as SC from './scout.js?v=2612311013';
-import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612311013';
-import { initTracking, track } from './track.js?v=2612311013';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612311108';
+import * as SIM from './sim.js?v=2612311108';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612311108';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612311108';
+import { joinRoom, makeCode } from './net.js?v=2612311108';
+import * as SC from './scout.js?v=2612311108';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612311108';
+import { initTracking, track } from './track.js?v=2612311108';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -986,11 +986,15 @@ const STUMP = {
   beaten: ['ব্যাটসম্যান ডরাইসে!', 'দেখ দেখ, পা নড়ে না!', 'বল দেখেই নাই!', 'উফফ, অল্পের জন্য!'],
   boundary: ['কি বল করস!', 'খুটিতে কর ব্যাডা!', 'ফিল্ডার ঘুমাইতেসে নাকি?', 'লাইনে রাখ, লাইনে!'],
   extra: ['কি বল করস!', 'বল টা কই দিলি?!', 'খুটিতে কর ব্যাডা!', 'আম্পায়ার ও হাসতেসে!'],
-  wicket: ['ইয়েস! ইয়েস!', 'কইছিলাম না!', 'যা যা, ড্রেসিং রুমে যা!', 'এইটাই চাইছিলাম!']
+  wicket: ['ইয়েস! ইয়েস!', 'কইছিলাম না!', 'এইটাই চাইছিলাম!']
 };
 const MIC_WHO = { runup: ['Keeper', 'Slip'], dot: ['Keeper', 'Point'], beaten: ['Keeper', 'Slip'], boundary: ['Keeper', 'Mid-off'], extra: ['Keeper', 'Cover'], wicket: ['Keeper', 'Bowler'] };
 let micUntil = 0, micClips = null;
-fetch('audio/stump/clips.json').then(r => r.ok ? r.json() : null).then(j => { micClips = j; }).catch(() => {});
+const micAudio = {};   // one Audio per file, loaded up front so the voice lands with the caption
+fetch('audio/stump/clips.json').then(r => r.ok ? r.json() : null).then(j => {
+  micClips = j; if (!j) return;
+  for (const k in j) for (const f of j[k]) if (f && !micAudio[f]) { const a = new Audio('audio/stump/' + f); a.preload = 'auto'; micAudio[f] = a; }
+}).catch(() => {});
 function stumpMic(kind, chance = 0.4, delay = 0) {
   if (!M || Math.random() > chance || nowMs() < micUntil) return;
   micUntil = nowMs() + 5500;
@@ -1001,7 +1005,7 @@ function stumpMic(kind, chance = 0.4, delay = 0) {
     el.innerHTML = '<span class="mi">🎙️ STUMP MIC · ' + pick(MIC_WHO[kind]) + '</span><span class="tx">' + txt + '</span>';
     $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2900);
     const clip = micClips && micClips[kind] && micClips[kind][i];
-    if (clip && AU.ctx && !AU.muted) { const a = new Audio('audio/stump/' + clip); a.volume = 0.9; a.play().catch(() => micMurmur()); }
+    if (clip && AU.ctx && !AU.muted) { const a = micAudio[clip] || new Audio('audio/stump/' + clip); a.currentTime = 0; a.volume = 1; noise(AU.ctx.currentTime, 0.06, 0.05, 'highpass', 3000); a.play().catch(() => micMurmur()); }
     else micMurmur();
   }, delay);
 }

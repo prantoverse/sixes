@@ -1,1 +1,8 @@
-{}
+{
+  "runup":    ["khuti.mp3", "chol.mp3", "full.mp3", "aste.mp3"],
+  "dot":      ["valo.mp3", "arekta.mp3", "dot.mp3", "line.mp3"],
+  "beaten":   ["dorai.mp3", "pa_nore_na.mp3", "dekhe.mp3", "uff.mp3"],
+  "boundary": ["kibol.mp3", "khuti.mp3", "ghum.mp3", "line2.mp3"],
+  "extra":    ["kibol.mp3", "koi.mp3", "khuti.mp3", "ump.mp3"],
+  "wicket":   ["yes.mp3", "koisilam.mp3", "edai.mp3"]
+}
