@@ -1,12 +1,12 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612311108';
-import * as SIM from './sim.js?v=2612311108';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612311108';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612311108';
-import { joinRoom, makeCode } from './net.js?v=2612311108';
-import * as SC from './scout.js?v=2612311108';
-import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612311108';
-import { initTracking, track } from './track.js?v=2612311108';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612311110';
+import * as SIM from './sim.js?v=2612311110';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612311110';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612311110';
+import { joinRoom, makeCode } from './net.js?v=2612311110';
+import * as SC from './scout.js?v=2612311110';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612311110';
+import { initTracking, track } from './track.js?v=2612311110';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -1001,12 +1001,15 @@ function stumpMic(kind, chance = 0.4, delay = 0) {
   setTimeout(() => {
     if (!M || frozen) return;
     const i = (Math.random() * STUMP[kind].length) | 0, txt = STUMP[kind][i];
-    const el = document.createElement('div'); el.className = 'stumpmic';
-    el.innerHTML = '<span class="mi">🎙️ STUMP MIC · ' + pick(MIC_WHO[kind]) + '</span><span class="tx">' + txt + '</span>';
-    $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2900);
+    // the voice carries it; the caption only shows when there's no voice (muted, or a clip that won't play)
+    const caption = () => {
+      const el = document.createElement('div'); el.className = 'stumpmic';
+      el.innerHTML = '<span class="mi">🎙️ STUMP MIC · ' + pick(MIC_WHO[kind]) + '</span><span class="tx">' + txt + '</span>';
+      $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2900);
+    };
     const clip = micClips && micClips[kind] && micClips[kind][i];
-    if (clip && AU.ctx && !AU.muted) { const a = micAudio[clip] || new Audio('audio/stump/' + clip); a.currentTime = 0; a.volume = 1; noise(AU.ctx.currentTime, 0.06, 0.05, 'highpass', 3000); a.play().catch(() => micMurmur()); }
-    else micMurmur();
+    if (clip && AU.ctx && !AU.muted) { const a = micAudio[clip] || new Audio('audio/stump/' + clip); a.currentTime = 0; a.volume = 1; noise(AU.ctx.currentTime, 0.06, 0.05, 'highpass', 3000); a.play().catch(() => { caption(); micMurmur(); }); }
+    else { caption(); micMurmur(); }
   }, delay);
 }
 // no recorded clip: a short radio crackle + muffled voice-like murmur under the caption
