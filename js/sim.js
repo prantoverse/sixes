@@ -1,5 +1,5 @@
 // Cricket simulation. World: x (+ = off side for the right-hander), y (+ toward the striker), z up. Metres.
-import { fx } from './data.js?v=2612311110';
+import { fx } from './data.js?v=2612312333';
 
 export const R = 38, RING = 17, G = 9.81;   // small 6-a-side ground; RING = inner-circle radius around each set of stumps
 // the inner ring is a 'stadium' shape: semicircles round each end's stumps joined by straight lines
@@ -58,7 +58,7 @@ export const WEATHERS = {
   overcast: { name: 'OVERCAST', icon: '☁️', line: 'Heavy clouds. The ball will swing big and late.', swing: 1.8, paceWin: 0.9 },
   windy:    { name: 'WINDY', icon: '💨', line: 'Strong wind. Lofted shots drift; hit with it, not into it.', wind: true },
   dew:      { name: 'DEW', icon: '💧', line: 'Wet ball. Bowlers can\'t grip it, and it gets worse every over.', tip: 'Chasing is easier: bowl first?', night: true },
-  drizzle:  { name: 'DRIZZLE', icon: '🌦️', line: 'Light rain. Skiddy bounce, slow outfield, slippery hands.', skid: 0.14, catchPen: 0.1, drag: 5.2 }
+  drizzle:  { name: 'DRIZZLE', icon: '🌦️', line: 'Light rain, more on the way. Skiddy bounce, slow outfield, slippery hands.', skid: 0.14, catchPen: 0.1, drag: 5.2 }
 };
 export const COND = { pitch: 'flat', weather: 'sunny', night: false, wind: { x: 0, y: 0 }, wear: 0 };
 // pref = { pitch, weather }: a key picks it, 'random' (or missing) rolls it. Dew forces a night match.
@@ -66,6 +66,8 @@ export function rollConditions(night, pref = {}) {
   const ws = Object.keys(WEATHERS).filter(k => !WEATHERS[k].night || night);
   const weather = WEATHERS[pref.weather] ? pref.weather : pick(ws);
   const c = { pitch: PITCHES[pref.pitch] ? pref.pitch : pick(Object.keys(PITCHES)), weather, night: !!night || !!WEATHERS[weather].night, wind: { x: 0, y: 0 } };
+  // a drizzle gets heavier at some point and stops play for a bit (same moment for both players in a room)
+  if (c.weather === 'drizzle') c.rainStop = { inn: Math.random() < 0.5 ? 0 : 1, f: rand(0.25, 0.7) };
   if (c.weather === 'windy') { const a = Math.random() * Math.PI * 2, m = rand(2.2, 4); c.wind = { x: Math.cos(a) * m, y: Math.sin(a) * m }; }
   return c;
 }

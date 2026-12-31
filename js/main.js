@@ -1,12 +1,12 @@
 // SIXES — game flow, input, modes, HUD. patiHash prototype.
-import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt } from './render.js?v=2612311110';
-import * as SIM from './sim.js?v=2612311110';
-import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612311110';
-import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612311110';
-import { joinRoom, makeCode } from './net.js?v=2612311110';
-import * as SC from './scout.js?v=2612311110';
-import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612311110';
-import { initTracking, track } from './track.js?v=2612311110';
+import { initRender, render, snapCamera, shake, crowdCheer, burstConfetti, setTeams, screenToGround, worldToScreen, setQuality, setAutoQuality, onQuality, getQuality, setLook, pitchPuff, setWearLook, ceremony, screenShow, screenScore, screenLive, fireworksShow, fireworksStop, STANDS, standAt, setRainLevel, setCovers } from './render.js?v=2612312333';
+import * as SIM from './sim.js?v=2612312333';
+import { BAT, BPO, MAX_WKTS, RETIRE, PP_OVERS, MAX_OVERS_PER_BOWLER, STUMPS_Y, CONTACT_Y, clamp, lerp, rand, pick, DEG } from './sim.js?v=2612312333';
+import { loadProfile, saveProfile, squadOf, botSquad, ovr, tier, attrLabel, ATTRS, ROLE_NAME, squadProblem, canBowl, isBowler, progress, batTag, bowlTag, BOWL_NAME } from './data.js?v=2612312333';
+import { joinRoom, makeCode } from './net.js?v=2612312333';
+import * as SC from './scout.js?v=2612312333';
+import { initAC, acBegin, acBall, acEnd, acPost } from './ac.js?v=2612312333';
+import { initTracking, track } from './track.js?v=2612312333';
 
 const CFG = window.SIXES_CONFIG || {};
 CFG.localRooms = new URLSearchParams(location.search).has('localroom');
@@ -142,6 +142,11 @@ function beginOver(homes) {
   I.homes = homes || (keep ? I.homes : SIM.makeField(fo(I.over), scouting() && bowlTeam().side === 'bot' ? SC.fieldHist(I.hist) : I.hist));
   prevD = null;
   placeFielders(I);
+  if (rainDue(I)) { rainDelay(); return; }
+  overIntro();
+}
+function overIntro() {
+  const I = cur();
   setState('overstart');
   const last = I.over === M.overs - 1;
   banner('OVER ' + (I.over + 1), I.over < ppOv() ? 'POWERPLAY · max 2 out' : last ? 'LAST OVER!' : I.over === ppOv() ? 'POWERPLAY DONE · field spreads' : bowlerP().name, I.over < ppOv() ? '#ff3d6e' : '#111', 1800);
@@ -509,6 +514,12 @@ function update(dt) {
   lengthLabel();
   const I = M && cur();
   switch (state) {
+    case 'rain':   // rain stops play: players off, covers on, then it clears
+      if (st > 1.2 && !rainOff) { rainOff = 1; setCovers(true); }
+      if (st > 3.5 && rainOff === 1) { rainOff = 2; setRainLevel(0.55); }
+      if (st > 6.2 && rainOff === 2) { rainOff = 3; setCovers(false); setRainLevel(0.15); }
+      if (st > 8.2) rainClear();
+      break;
     case 'overstart':
       walkHome(dt, 12);
       if (st > 2.0 && !fxBusy()) { setState('await_bowl'); }
@@ -772,7 +783,8 @@ function buildView(dt) {
   screenLive(state === 'runup' || state === 'delivery' || state === 'hit');
   if (state === 'end' && now < fwUntil) v.cam = 'sky';
   else if (celebrating() && v.hero) v.cam = 'hero';
-  else if (state === 'overstart' || state === 'break') v.cam = 'field';
+  else if (state === 'overstart' || state === 'break' || state === 'rain') v.cam = 'field';
+  if (state === 'rain' && rainOff >= 1 && rainOff < 3) v.offField = true;
   else if ((state === 'hit' || state === 'result') && HIT) {
     v.cam = 'chase';
     const b = v.ball || SIM.hitBallPos(HIT, HIT.end, fielders), d = { x: HIT.v0.x, y: HIT.v0.y }, n = Math.hypot(d.x, d.y) || 1;
@@ -959,6 +971,29 @@ const HECKLE = {
   idle: ['Chhakka chai! Chhakka chai! 🎶', 'Ole ole ole 🎵', 'Bhai ekta selfie! 🤳', 'Captain, amake namao! 🙋', 'Fuchka wala kothay? 🥟']
 };
 let lastHeckle = 0;
+// ---------- rain stops play ----------
+let rainOff = 0;
+function rainDue(I) {
+  const r = M.cond.rainStop; if (!r || M.rainDone || M.cond.weather !== 'drizzle') return false;
+  const ov = Math.min(M.overs - 1, Math.max(1, Math.floor(r.f * M.overs)));
+  return M.inn.indexOf(I) === (M.mode === 'smash' ? 0 : r.inn) && I.over === ov;
+}
+const RAIN_SAY = ['It\'s pouring now. The umpires take them off!', 'Brishti eshe gelo! Covers on, everyone runs for shelter.', 'Rain stops play. Ground staff sprinting with the covers!', 'Heavens open over the stadium. Players off the field!'];
+const RAIN_CROWD = [['☂️', 'Chhata ber koro, chhata!'], ['🌧️', 'Khichuri weather, mama! 🍲'], ['🥟', 'Fuchka bhije gelo re!'], ['🔊', 'DJ bhai, brishti-r gaan chalao! 🎶'], ['☕', 'Ekhon ekta gorom cha lagbe ☕']];
+function rainDelay() {
+  M.rainDone = true; rainOff = 0; setState('rain');
+  setRainLevel(1); sfx('crowd');
+  banner('☔ RAIN STOPS PLAY', 'covers coming on', '#1b2440', 2600);
+  ticker(pick(RAIN_SAY));
+  [1500, 3800].forEach((t, k) => setTimeout(() => { if (state !== 'rain') return; const [f, txt] = pick(RAIN_CROWD); const el = document.createElement('div'); el.className = 'heckle'; el.style.left = (25 + k * 40 + Math.random() * 10) + '%'; el.style.top = 14 + Math.random() * 8 + '%'; el.innerHTML = '<span class="face">' + f + '</span><span>' + txt + '</span>'; $('fxLayer').appendChild(el); setTimeout(() => el.remove(), 2800); }, t));
+}
+function rainClear() {
+  // the rain has gone: overcast from here
+  M.cond.weather = 'overcast'; SIM.COND.weather = 'overcast'; setLook({ weather: 'overcast' }); updateCondChip();
+  setCovers(false); banner('PLAY RESUMES', 'the rain has cleared', '#1fbf5f', 1800);
+  ticker(pick(['The rain\'s gone, covers off, we\'re back!', 'Brishti thamse, khela abar shuru!', 'Sun peeking through. Let\'s go again!']));
+  overIntro();
+}
 // sixes call out the stand they landed in, and a fan from that stand reacts
 const INTO = ['Into the # — what a hit!', 'That\'s gone into the #!', 'Straight into the #! Somebody catch it!', 'Row Z of the #!'];
 const STAND_SAY = [
@@ -983,8 +1018,8 @@ function standHeckle(i) {
 const STUMP = {
   runup: ['খুটিতে কর ব্যাডা!', 'চল চল, শুরু কর!', 'একটু ফুল রাখ, ফুল!', 'আস্তে দে, আস্তে!'],
   dot: ['ভালো বল, ভালো বল!', 'আরেকটা ওইখানেই দে!', 'ডট! চাপ রাখ!', 'লাইনে আছিস, থাম না!'],
-  beaten: ['ব্যাটসম্যান ডরাইসে!', 'দেখ দেখ, পা নড়ে না!', 'বল দেখেই নাই!', 'উফফ, অল্পের জন্য!'],
-  boundary: ['কি বল করস!', 'খুটিতে কর ব্যাডা!', 'ফিল্ডার ঘুমাইতেসে নাকি?', 'লাইনে রাখ, লাইনে!'],
+  beaten: ['ব্যাটসম্যান ডরাইসে!', 'দেখ দেখ, পা নড়ে না!', 'বল দেখেই নাই!'],
+  boundary: ['কি বল করস!', 'খুটিতে কর ব্যাডা!', 'ফিল্ডার ঘুমাইতেসে নাকি?', 'লাইনে রাখ, লাইনে!', 'উফফ, অল্পের জন্য!'],
   extra: ['কি বল করস!', 'বল টা কই দিলি?!', 'খুটিতে কর ব্যাডা!', 'আম্পায়ার ও হাসতেসে!'],
   wicket: ['ইয়েস! ইয়েস!', 'কইছিলাম না!', 'এইটাই চাইছিলাম!']
 };
@@ -1727,7 +1762,7 @@ refreshMenu(); renderLB('lbMenu');
 if (document.fonts && document.fonts.load) document.fonts.load('40px Bangers').catch(() => {});
 
 // test hook
-window.__sixes = { trash: () => { trashUntil = 0; talkTrash(); }, mic: (k, d) => stumpMic(k, 1, d || 0), standSay: i => standHeckle(i), standAt: (x, y) => standAt(x, y), get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), wear: w => { SIM.setWear(w); setWearLook(w, M ? M.cond.pitch : 'dusty'); updateCondChip(); }, cond: () => SIM.COND, botToss: c => botTossBat(c), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
+window.__sixes = { rain: () => rainDelay(), trash: () => { trashUntil = 0; talkTrash(); }, mic: (k, d) => stumpMic(k, 1, d || 0), standSay: i => standHeckle(i), standAt: (x, y) => standAt(x, y), get state() { return state; }, get st() { return st; }, get D() { return D; }, get HIT() { return HIT; }, get M() { return M; }, humanSwing: a => humanSwing(a), humanBowl: t => humanBowl(t), profile: () => profile, get frozen() { return frozen; }, fxBusy: () => fxBusy(), banner: (a, b, c) => banner(a, b, c), endMatch: () => endMatch(), get now() { return now; }, celebrate: (...a) => celebrate(...a), applyBall: o => applyBall(o), openHall: t => openHall(t), openHelp: p => openHelp(p), wear: w => { SIM.setWear(w); setWearLook(w, M ? M.cond.pitch : 'dusty'); updateCondChip(); }, cond: () => SIM.COND, botToss: c => botTossBat(c), fw: t => { setState('end'); ceremony(true); fireworksShow(t, 6); fwUntil = now + 6; snapCamera({ cam: 'sky' }, now); }, setCond: c => { SIM.setConditions(c); setLook(c); if (M) { M.cond = { ...SIM.COND }; updateCondChip(); } }, pickBowler: i => { $('pickList').querySelector('[data-i="' + i + '"]').click(); } };
 
 
 // ================= career, badges, Hall of Fame / Shame =================

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612311110';
-import { Player, OUTLINE } from './players.js?v=2612311110';
+import { R, RING, BAT, STUMPS_Y, clamp, lerp, ringPath } from './sim.js?v=2612312333';
+import { Player, OUTLINE } from './players.js?v=2612312333';
 
 // sim (x, y, z-up) -> three (x, z, y)
 export const V = (x, y, z = 0) => new THREE.Vector3(x, z, y);
@@ -238,7 +238,7 @@ export function setQuality(q) {
   }
   if (crowd) crowd.count = { ultra: 8000, high: 5000, medium: 4000, low: 2200 }[q];
   // new effects scale with the tier too: fewer rain streaks and fireworks sparks on weaker devices
-  if (rain) rain.geometry.setDrawRange(0, 2 * { ultra: 1800, high: 1400, medium: 900, low: 500 }[q]);
+  rainMax = { ultra: 1800, high: 1400, medium: 900, low: 500 }[q]; if (rain) setRainLevel(rainLevel);
   fxBudget = { ultra: 1, high: 0.8, medium: 0.55, low: 0.35 }[q];
   for (const m of lineMats) m.resolution.set(W, H);
 }
@@ -366,16 +366,20 @@ export function shake(a) { shakeAmt = Math.max(shakeAmt, a); }
 export function render(view, t, dt) {
   // players
   view.field.forEach((f, i) => {
-    const s = sticks.field[i]; s.root.visible = f.visible !== false;
+    const s = sticks.field[i]; s.root.visible = f.visible !== false && !view.offField;
     s.root.position.copy(V(f.x, f.y, 0)); s.root.rotation.y = f.face != null ? f.face : faceToward(f.x, f.y, BAT.x, BAT.y);
     s.setMirror(!!f.leftArm); s.pose(f.pose || 'idle', t + i, f.e || 0);
   });
   view.bat.forEach((b, i) => {
-    const s = sticks.bat[i]; s.root.position.copy(V(b.x, b.y, 0)); s.setMirror(!!b.left);
+    const s = sticks.bat[i]; s.root.visible = !view.offField; s.root.position.copy(V(b.x, b.y, 0)); s.setMirror(!!b.left);
     if (b.pose === 'stance' || b.pose === 'back' || b.pose === 'swing') { s.root.rotation.y = Math.PI / 2; s.batPose(b.pose, b.e || 0, t, b.theta || 0, b.loft || 0, b.block); }
     else { s.root.rotation.y = b.face != null ? b.face : Math.PI; s.pose(b.pose, t + i * 3, b.e || 0); }
   });
-  const u = sticks.ump; const up = view.ump || { x: 0.3, y: -13.2 }; u.root.position.copy(V(up.x, up.y, 0)); u.root.rotation.y = 0.05; u.pose(view.umpPose || 'idle', t * 0.8, 0);
+  if (covers) {   // roll the covers on / off
+    coverK += Math.sign(coverTo - coverK) * Math.min(Math.abs(coverTo - coverK), dt * 0.9);
+    covers.visible = coverK > 0.01; covers.scale.set(1, Math.max(0.02, coverK), 1); covers.position.z = -13.5 * (1 - coverK);
+  }
+  const u = sticks.ump; u.root.visible = !view.offField; const up = view.ump || { x: 0.3, y: -13.2 }; u.root.position.copy(V(up.x, up.y, 0)); u.root.rotation.y = 0.05; u.pose(view.umpPose || 'idle', t * 0.8, 0);
   // ball
   if (view.ball) {
     ball.visible = ballShadow.visible = true;
@@ -469,6 +473,7 @@ function skyTex(top, mid, bot, stars) {
     if (stars) for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.7})`; const r = Math.random() < 0.9 ? 0.6 : 1.2; g.fillRect(Math.random() * w, Math.random() * h * 0.55, r, r); }
   });
 }
+let covers = null, coverK = 0, coverTo = 0, rainLevel = 0.45;
 let fxBudget = 1, SKY = null, rain = null, rainU = { uTime: { value: 0 } };
 let look = { night: false, weather: 'sunny', pitch: 'flat' }, lookTarget = null, cerem = 0, ceremTarget = 0;
 const LIGHT = {
@@ -490,8 +495,19 @@ function buildExtras() {
   // both ends of a streak move by the same amount, so a streak never stretches across the wrap
   m.onBeforeCompile = sh => { sh.uniforms.uTime = rainU.uTime; sh.vertexShader = 'uniform float uTime; attribute float aTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += mod(aTop - uTime * 22.0, 36.0) + 0.8 - aTop;'); };
   rain = new THREE.LineSegments(g, m); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+  // pitch covers for a rain delay: a striped tarp that rolls out along the pitch
+  const ct = canvasTex(64, 512, (c, w, h) => { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#1d6fd6' : '#2c86f0'; c.fillRect(0, i * h / 16, w, h / 16); } c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(0, 0, 3, h); c.fillRect(w - 3, 0, 3, h); });
+  covers = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 27), new THREE.MeshStandardMaterial({ map: ct, roughness: 0.25, metalness: 0.1 }));
+  covers.rotation.x = -Math.PI / 2; covers.position.y = 0.08; covers.visible = false; scene.add(covers);
   buildScreen(); buildFireworks(); buildPuffs(); buildWear(); buildFlags();
 }
+let rainMax = 1400;
+// 0..1: light drizzle (~0.45) up to the downpour that stops play
+export function setRainLevel(k) {
+  rainLevel = k; if (!rain) return;
+  rain.material.opacity = 0.22 + 0.5 * k; rain.geometry.setDrawRange(0, 2 * Math.round(rainMax * (0.35 + 0.65 * k)));
+}
+export function setCovers(on) { coverTo = on ? 1 : 0; }
 // c = { night, weather, pitch }
 export function setLook(c) {
   look = { ...look, ...c };
@@ -499,7 +515,7 @@ export function setLook(c) {
   const wet = look.weather === 'overcast' || look.weather === 'drizzle';
   lookTarget = look.night ? (look.weather === 'drizzle' ? LIGHT.nightRain : LIGHT.night) : wet ? LIGHT.cloud : LIGHT.day;
   applyLight(cerem > 0.5 ? LIGHT.night : lookTarget);
-  rain.visible = look.weather === 'drizzle';
+  rain.visible = look.weather === 'drizzle'; if (rain.visible) setRainLevel(rainLevel);
   setFlags(look.weather === 'windy' && c.wind ? c.wind : look.weather === 'windy' ? look.wind : null);
 }
 function applyLight(L) {
