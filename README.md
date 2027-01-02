@@ -1,6 +1,6 @@
 # SIXES 🏏💥
 
-> © 2026–2027 patiHash Creative. All rights reserved. The code, art and audio are proprietary: please don't copy, reuse or re-host them. See [LICENSE](LICENSE).
+> © 2026–2027 Mutakabbirul Islam (Pranto). All rights reserved. The code, art and audio are proprietary: please don't copy, reuse or re-host them. See [LICENSE](LICENSE).
 
 6-a-side 3D stick cricket in the browser. A patiHash prototype.
 
